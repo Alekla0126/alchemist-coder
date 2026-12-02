@@ -22,7 +22,9 @@ export function ResearchView({ covered }: { covered: boolean }) {
   const [book, setBook] = useState<ResearchNotebook>(() => {
     try { return key ? readNotebook(localStorage.getItem(key)) : emptyNotebook(); } catch { return emptyNotebook(); }
   });
-  const [legacy, setLegacy] = useState(false);
+  const activeTaskId = useStore((s) => s.activeTaskId);
+  const [legacy, setLegacy] = useState(() => activeTaskId != null);
+  useEffect(() => { if (activeTaskId != null) setLegacy(true); }, [activeTaskId]);
   const [notice, setNotice] = useState('');
   const [storageError, setStorageError] = useState(false);
   useEffect(() => { openBrowser(); }, []);
@@ -54,7 +56,7 @@ export function ResearchView({ covered }: { covered: boolean }) {
     try { await window.alchemist.copyText(researchPrompt(book, spanish)); setNotice(c.copied); } catch { setNotice(c.error); }
   };
   if (!project) return <div className="panel-empty">{c.noProject}</div>;
-  if (legacy) return <div className="research-legacy"><header><button className="btn-ghost" onClick={() => setLegacy(false)}>← {c.back}</button></header><div className="research-legacy-body"><ArenaList /><ArenaView /></div></div>;
+  if (legacy) return <div className="research-legacy"><header><button className="btn-ghost" onClick={() => { useStore.getState().setActiveTask(null); setLegacy(false); }}>← {c.back}</button></header><div className="research-legacy-body"><ArenaList /><ArenaView /></div></div>;
   return (
     <section className={'research-workspace' + (browserOpen ? ' has-browser' : '')} aria-label={t('mode.arena')}>
       <div className="research-notebook">

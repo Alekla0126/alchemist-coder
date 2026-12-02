@@ -4,9 +4,9 @@
 
 # Alchemist Coder
 
-**The lab for your coding agents.**
+**The open-source workspace for indie hackers and AI coding agents.**
 
-A free, open-source desktop app for Claude Code and Codex. Follow every agent and every subagent it spawns, live. Give work to your own organization of agents, let them drive a browser while you watch, or put them on Autopilot. Search every conversation you've had with Claude Code, Codex, Gemini CLI and Grok Build.
+Build, ship and grow software with an organization of AI coding agents. Alchemist Coder is a free, open-source desktop workspace for indie hackers, vibe coders and developers. Follow Claude Code and Codex agents and subagents live, coordinate assignments, browse the web with your agents, automate routines and manage marketing. Search conversation history from Claude Code, Codex, Gemini CLI and Grok Build. Model availability depends on your edition.
 
 [![Latest release](https://img.shields.io/github/v/release/Alekla0126/alchemist-coder?label=release&color=d97a4a)](https://github.com/Alekla0126/alchemist-coder/releases/latest)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-3b6fb6)](LICENSE)

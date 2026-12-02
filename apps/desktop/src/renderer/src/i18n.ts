@@ -1,4 +1,5 @@
 import { keys } from './keys';
+import { researchLabels } from '../../shared/research-label';
 import { matchLocale, type Locale } from '@shared/api';
 import { en } from './locales/en';
 import { es } from './locales/es';
@@ -35,6 +36,7 @@ const pluralOf = (locale: Locale, n: number) => {
 };
 
 export function translate(locale: Locale, key: MessageKey, vars?: Record<string, string | number>): string {
+  if (key === 'mode.arena') return researchLabels[locale] ?? researchLabels.en;
   const dict = (dictionaries[locale] ?? en) as Record<string, string>;
   // "1 bot", not "1 bots": a count picks its form in the language ("<key>.one", "<key>.few"…).
   const form = typeof vars?.n === 'number' ? pluralOf(locale, vars.n) : 'other';
