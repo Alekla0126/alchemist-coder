@@ -2968,3 +2968,62 @@ body { text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; 
   .org-nav-section.expanded { min-height: 65px; }
   .org-nav-automations { max-height: 60px; }
 }
+
+
+/* Research: native browser and a project-scoped notebook. */
+.center-research { min-width: 0; flex-direction: column; }
+.research-workspace { display: flex; flex: 1; width: 100%; min-height: 0; min-width: 0; background: var(--bg); }
+.research-notebook { display: flex; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; overflow: auto; flex: 1; padding: clamp(12px, 2vw, 28px); }
+.research-workspace.has-browser .research-notebook { flex: 0 1 43%; min-width: min(280px, 45%); border-right: 1px solid var(--line); }
+.research-browser { flex: 1; display: flex; min-width: 0; min-height: 0; }
+.research-header { padding: 18px; border: 1px solid var(--line-2); border-radius: 14px; background: linear-gradient(125deg, color-mix(in srgb, var(--accent) 11%, var(--bg-card)), var(--bg-card)); }
+.research-eyebrow { font-size: 10px; letter-spacing: .14em; font-weight: 650; color: var(--fg-2); }
+.research-header h1 { font-size: 24px; margin: 6px 0; }
+.research-header p, .research-notice, .research-sources p { color: var(--fg-2); font-size: 12px; line-height: 1.5; }
+.research-project { display: inline-block; margin-top: 10px; padding: 4px 8px; border: 1px solid var(--line-2); border-radius: 6px; font-size: 11px; }
+.research-templates, .research-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.research-field { display: grid; gap: 6px; min-width: 0; font-size: 12px; }
+.research-field textarea { width: 100%; min-height: 74px; resize: vertical; font: inherit; line-height: 1.55; color: var(--fg); background: var(--bg-input); border: 1px solid var(--line-2); border-radius: 9px; padding: 10px; }
+.research-field textarea:focus-visible, .research-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.research-source-head { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
+.research-source-head h2 { font-size: 14px; }
+.research-sources ul { display: grid; gap: 6px; list-style: none; }
+.research-sources li { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--bg-card); padding: 8px; border-radius: 9px; }
+.research-link { text-align: left; flex: 1; min-width: 0; display: grid; gap: 3px; }
+.research-link b, .research-link small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.research-link small { color: var(--fg-2); }
+.research-legacy { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+.research-legacy > header { padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.research-legacy-body { flex: 1; display: flex; min-width: 0; min-height: 0; }
+.research-legacy-body .arena-list { flex: 0 0 min(260px, 36%); }
+@media (max-width: 720px) {
+  .research-workspace.has-browser { flex-direction: column; }
+  .research-workspace.has-browser .research-notebook { flex: 0 1 48%; min-width: 0; min-height: 0; border-right: 0; border-bottom: 1px solid var(--line); }
+}
+
+/* Office refresh: clearer hierarchy, projects and actionable desks. */
+.ofc-head { padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: linear-gradient(125deg, color-mix(in srgb, var(--accent) 8%, var(--bg-card)), var(--bg-card)); }
+.ofc-stage { background-size: 24px 24px; box-shadow: inset 0 1px 8px color-mix(in srgb, var(--fg) 5%, transparent); }
+.ofc-room { border-width: 1px; border-radius: 12px; background: color-mix(in srgb, var(--bg-card) 92%, var(--bg)); box-shadow: 0 2px 8px color-mix(in srgb, var(--fg) 5%, transparent); }
+.ofc-room-head { padding-bottom: 5px; border-bottom: 1px solid var(--line); }
+.ofc-room-head h4 { letter-spacing: .01em; }
+.ofc .ofc-desk { border: 1px solid var(--line); background: color-mix(in srgb, var(--bg-input) 82%, var(--bg-card)); border-radius: 10px; }
+.ofc .ofc-desk:hover { border-color: var(--accent); background: var(--bg-hl); }
+.ofc .ofc-desk.of-lead { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.ofc .ofc-desk.st-working { box-shadow: inset 0 2px 0 var(--accent); }
+.ofc-depts { background: var(--bg-card); }
+.ofc-dept { border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+
+
+/* Founder Studio shares the research visual language and stays within Marketing. */
+.founder-studio { flex: 1; min-height: 0; min-width: 0; overflow: auto; padding: clamp(12px, 2.5vw, 28px); display: flex; flex-direction: column; gap: 18px; }
+.founder-studio > section { display: grid; gap: 10px; min-width: 0; }
+.founder-studio h2 { font-size: 15px; font-weight: 650; }
+.founder-stages, .founder-kpis, .founder-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 156px), 1fr)); gap: 8px; }
+.founder-step, .founder-kpis > div { min-width: 0; text-align: left; border: 1px solid var(--line-2); border-radius: 10px; background: var(--bg-card); padding: 10px; display: grid; gap: 6px; }
+.founder-step.on { border-color: var(--accent); box-shadow: inset 0 2px var(--accent); }
+.founder-step span, .founder-kpis small { color: var(--fg-2); font-size: 11px; }
+.founder-kpis strong { font-size: clamp(14px, 1.6vw, 21px); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.founder-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.founder-grid input { width: 100%; min-width: 0; color: var(--fg); background: var(--bg-input); border: 1px solid var(--line-2); border-radius: 9px; padding: 10px; font: inherit; }
+.founder-grid input:focus-visible, .founder-step:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

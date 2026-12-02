@@ -11,8 +11,8 @@ import { openMenu } from '../ui';
 
 const MODES: Mode[] = ['agents', 'arena', 'code', 'split', 'terminal', 'history', 'bots', 'marketing', 'board'];
 /** Modes with a sidebar the title bar button can fold. */
-export const WITH_SIDEBAR = new Set<Mode>(['agents', 'arena', 'code', 'split', 'terminal', 'bots']);
-export const MODE_ICON: Record<Mode, IconName> = { agents: 'agents', arena: 'arena', code: 'code', split: 'split', terminal: 'terminal', history: 'history', bots: 'bots', marketing: 'marketing', board: 'board' };
+export const WITH_SIDEBAR = new Set<Mode>(['agents', 'code', 'split', 'terminal', 'bots']);
+export const MODE_ICON: Record<Mode, IconName> = { agents: 'agents', arena: 'search', code: 'code', split: 'split', terminal: 'terminal', history: 'history', bots: 'bots', marketing: 'marketing', board: 'board' };
 const shortcut = (m: Mode) => keys(`⌘${MODES.indexOf(m) + 1}`);
 const FITS = ['full', 'active', 'icons'] as const;
 /** The project name keeps at least this much next to the modes. */
@@ -185,7 +185,7 @@ export function TitleBar() {
   const setActiveProject = useStore((s) => s.setActiveProject);
   // --browser-driver (captures): as if that agent were browsing in this project's browser.
   const captureDriver = useStore((s) => s.info?.capture?.browserDriver);
-  const browserShown = mode === 'agents' && browserOpen;
+  const browserShown = (mode === 'agents' || mode === 'arena') && browserOpen;
   // An agent at a browser you can't see now: the pane is closed, or it shows another project's browser.
   const elsewhere = captureDriver != null ? { project: activeCwd, label: captureDriver } : (browser?.driving.find((d) => !(browserShown && d.project === browser.project)) ?? null);
   const driver = browser?.driver ?? elsewhere?.label ?? null;
@@ -193,7 +193,7 @@ export function TitleBar() {
   const elsewhereProject = elsewhere && elsewhere.project !== activeCwd ? (projects.find((p) => p.cwd === elsewhere.project)?.name ?? elsewhere.project.split(/[\\/]/).pop() ?? '') : '';
   // The browser's panel lives next to the conversation (Agents): from elsewhere the globe takes you there.
   const onGlobe = () => {
-    if (mode === 'agents') return toggleBrowser();
+    if (mode === 'agents' || mode === 'arena') return toggleBrowser();
     setMode('agents');
     openBrowser();
   };

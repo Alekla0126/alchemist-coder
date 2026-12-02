@@ -2,6 +2,7 @@ import { whileVisible } from './ui';
 import { lazy, Suspense, useEffect, useRef } from 'react';
 import { AgentPanel } from './components/AgentPanel';
 import { ArenaList, ArenaView } from './components/Arena';
+import { ResearchView } from './components/Research';
 import { OrgNavigationRail, OrgSidebar, OrgView } from './components/Org';
 import { MarketingView } from './components/Marketing';
 import { HistoryView } from './components/HistoryView';
@@ -198,6 +199,12 @@ export function App() {
               </PanelBoundary>
             </main>
           </>
+        ) : mode === 'arena' && !info?.capture?.arena ? (
+          <main className="center center-research">
+            <PanelBoundary label="Research">
+              <ResearchView key={activeCwd} covered={pickerOpen || newProjectOpen || settingsOpen || paletteOpen || welcomeOpen || avatarOpen || (narrow && drawer)} />
+            </PanelBoundary>
+          </main>
         ) : mode === 'arena' ? (
           <>
             <ArenaList />

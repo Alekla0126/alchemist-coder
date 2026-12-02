@@ -7,6 +7,10 @@ name: Package
 on:
   push:
     tags: ['v*']
+  # Only release PRs marked ready run the full installer preview; no release is published here.
+  pull_request:
+    branches: [main]
+    types: [ready_for_review, synchronize, reopened]
   workflow_dispatch:
     inputs:
       ref:
@@ -18,6 +22,7 @@ permissions:
 
 jobs:
   package:
+    if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && startsWith(github.event.pull_request.title, 'release:'))
     name: package (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -127,6 +132,8 @@ jobs:
           cap terminal --project="$PROJECT" --mode=terminal
           cap organization --project="$PROJECT" --mode=bots --bots-view=office --office-demo
           cap organization-narrow --project="$PROJECT" --mode=bots --bots-view=office --office-demo --size=860x700 --drawer
+          cap research --project="$PROJECT" --mode=arena
+          cap founder --project="$PROJECT" --mode=marketing --mk-tab=founder
           cap settings --settings=about
           cap shortcuts --settings=shortcuts
           if [ "$RUNNER_OS" = Linux ]; then
