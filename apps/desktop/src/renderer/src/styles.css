@@ -3013,3 +3013,17 @@ body { text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; 
 .ofc .ofc-desk.st-working { box-shadow: inset 0 2px 0 var(--accent); }
 .ofc-depts { background: var(--bg-card); }
 .ofc-dept { border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+
+
+/* Founder Studio shares the research visual language and stays within Marketing. */
+.founder-studio { flex: 1; min-height: 0; min-width: 0; overflow: auto; padding: clamp(12px, 2.5vw, 28px); display: flex; flex-direction: column; gap: 18px; }
+.founder-studio > section { display: grid; gap: 10px; min-width: 0; }
+.founder-studio h2 { font-size: 15px; font-weight: 650; }
+.founder-stages, .founder-kpis, .founder-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 156px), 1fr)); gap: 8px; }
+.founder-step, .founder-kpis > div { min-width: 0; text-align: left; border: 1px solid var(--line-2); border-radius: 10px; background: var(--bg-card); padding: 10px; display: grid; gap: 6px; }
+.founder-step.on { border-color: var(--accent); box-shadow: inset 0 2px var(--accent); }
+.founder-step span, .founder-kpis small { color: var(--fg-2); font-size: 11px; }
+.founder-kpis strong { font-size: clamp(14px, 1.6vw, 21px); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.founder-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.founder-grid input { width: 100%; min-width: 0; color: var(--fg); background: var(--bg-input); border: 1px solid var(--line-2); border-radius: 9px; padding: 10px; font: inherit; }
+.founder-grid input:focus-visible, .founder-step:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

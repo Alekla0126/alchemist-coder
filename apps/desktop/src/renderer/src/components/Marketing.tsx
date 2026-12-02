@@ -6,9 +6,10 @@ import { confirmAction, openMenu, promptText, toast } from '../ui';
 import { AgentPicker, defaultChoice } from './AgentPicker';
 import { brandMarkdown } from '@shared/marketing';
 import { Markdown } from './Markdown';
+import { FounderStudio } from './FounderStudio';
 
 type T = ReturnType<typeof useT>;
-type Tab = 'studio' | 'calendar' | 'brand' | 'team';
+type Tab = 'studio' | 'calendar' | 'brand' | 'team' | 'founder';
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 const channelName = (t: T, c: MarketingChannel) => t(`mk.channel.${c}` as never);
 const statusName = (t: T, s: MarketingStatus) => t(`mk.status.${s}` as never);
@@ -797,9 +798,9 @@ export function MarketingView() {
           {t('mode.marketing')} <span>· {project.name}</span>
         </h2>
         <nav className="mk-tabs" role="tablist">
-          {(['studio', 'calendar', 'brand', 'team'] as const).map((x) => (
+          {(['studio', 'calendar', 'brand', 'team', 'founder'] as const).map((x) => (
             <button key={x} role="tab" aria-selected={tab === x} className={tab === x ? 'on' : ''} onClick={() => go(x)}>
-              {t(`mk.tab.${x}` as never)}
+              {x === 'founder' ? 'Founder Studio' : t(`mk.tab.${x}` as never)}
               {x === 'studio' && mk.drafts.length > 0 && mk.data && mk.drafts.some((d) => !mk.data!.pieces.some((p) => p.source === d.file)) && <span className="mk-dot" aria-hidden />}
             </button>
           ))}
@@ -808,7 +809,9 @@ export function MarketingView() {
           {mk.saving ? t('mk.saving') : mk.data ? t('mk.saved') : ''}
         </span>
       </header>
-      {!mk.data ? (
+      {tab === 'founder' ? (
+        <FounderStudio key={project.cwd} projectId={project.id} cwd={project.cwd} projectName={project.name} />
+      ) : !mk.data ? (
         <div className="panel-empty">
           <span className="spin" />
         </div>

@@ -71,7 +71,7 @@ export function ResearchView({ covered }: { covered: boolean }) {
           {book.sources.length ? <ul>{book.sources.map((s) => <li key={s.url}><button className="research-link" title={s.url} onClick={() => void browse(s.url)}><b>{s.title}</b><small>{s.url}</small></button><button className="icon-btn" aria-label={c.remove + ': ' + s.title} onClick={() => setBook((b) => ({ ...b, sources: b.sources.filter((x) => x.url !== s.url) }))}><Icon name="trash" size={14} /></button></li>)}</ul> : <p>{c.noSources}</p>}
         </section>
         <p className="research-notice" role="status">{storageError ? c.storage : notice || c.local}</p>
-        <div className="research-actions"><button className="btn-ghost small" onClick={() => void copyBrief()}>{c.copy}</button><button className="btn-ghost small" onClick={() => setLegacy(true)}>{c.legacy}</button>{!browserOpen && <button className="btn-ghost small" onClick={openBrowser}>{c.open}</button>}</div>
+        <div className="research-actions"><button className="btn-ghost small" onClick={() => void copyBrief()}>{c.copy}</button><button className="btn-ghost small" onClick={() => setLegacy(true)}>{c.legacy}</button><button className="btn-ghost small" onClick={() => { try { localStorage.setItem('alchemist.mkTab', 'founder'); } catch { /* marketing still opens */ } useStore.getState().setMode('marketing'); }}>Founder Studio</button>{!browserOpen && <button className="btn-ghost small" onClick={openBrowser}>{c.open}</button>}</div>
       </div>
       {browserOpen && <div className="research-browser"><BrowserPane covered={covered} onClose={toggleBrowser} /></div>}
     </section>
