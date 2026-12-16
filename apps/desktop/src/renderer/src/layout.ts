@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { isExternalBrowser, type ExternalBrowserId } from '@shared/external-browsers';
 
 const KEY = 'alchemist.layout';
 
@@ -21,6 +22,7 @@ interface Layout {
   /** The built-in browser's column, next to the conversation; 0 = half the room (until you drag it). */
   browser: number;
   browserOpen: boolean;
+  externalBrowser: ExternalBrowserId;
 }
 
 export const LIMITS = { side: [200, 560, 300], splitSide: [300, 760, 380], splitTerm: [120, 900, 280], peek: [360, 1200, 620], browser: [320, 1600, 0] } as const;
@@ -43,9 +45,10 @@ function load(): Layout {
       // 620 was the old fixed default, saved without being dragged: it's "auto" now.
       browser: Number(raw.browser) && Number(raw.browser) !== 620 ? clamp(Number(raw.browser), LIMITS.browser) : 0,
       browserOpen: raw.browserOpen === true,
+      externalBrowser: isExternalBrowser(raw.externalBrowser) ? raw.externalBrowser : 'default',
     };
   } catch {
-    return { side: LIMITS.side[2], splitSide: LIMITS.splitSide[2], splitTerm: LIMITS.splitTerm[2], peek: LIMITS.peek[2], sideHidden: false, orgSideHidden: false, deptsHidden: false, splitSideHidden: false, browser: LIMITS.browser[2], browserOpen: false };
+    return { side: LIMITS.side[2], splitSide: LIMITS.splitSide[2], splitTerm: LIMITS.splitTerm[2], peek: LIMITS.peek[2], sideHidden: false, orgSideHidden: false, deptsHidden: false, splitSideHidden: false, browser: LIMITS.browser[2], browserOpen: false, externalBrowser: 'default' };
   }
 }
 

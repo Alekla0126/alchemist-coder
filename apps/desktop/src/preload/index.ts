@@ -95,6 +95,7 @@ const api: AlchemistApi = {
   onBrowserState: (listener) => subscribe<BrowserState>(Channels.browserChanged, listener),
   browserBounds: (bounds) => ipcRenderer.send(Channels.browserBounds, bounds),
   browserOpen: (url) => ipcRenderer.invoke(Channels.browserOpen, url),
+  browserOpenExternal: (target, browser) => ipcRenderer.invoke(Channels.browserOpenExternal, target, browser),
   browserBack: () => ipcRenderer.invoke(Channels.browserBack),
   browserForward: () => ipcRenderer.invoke(Channels.browserForward),
   browserReload: () => ipcRenderer.invoke(Channels.browserReload),

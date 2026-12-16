@@ -29,6 +29,17 @@ export function normalizeUrl(input: string): string | null {
   return `https://duckduckgo.com/?q=${encodeURIComponent(s)}`;
 }
 
+/** Only actual web addresses without embedded credentials can leave the app. */
+export function externalBrowserUrl(input: string): string | null {
+  if (!/^https?:\/\//i.test(input)) return null;
+  try {
+    const url = new URL(input);
+    return url.username || url.password ? null : url.href;
+  } catch {
+    return null;
+  }
+}
+
 export interface PageElement {
   ref: number;
   tag: string;

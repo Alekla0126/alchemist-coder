@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BROWSER_MAX_TABS, type BrowserState } from '@shared/api';
+import { EXTERNAL_BROWSERS, isExternalBrowser } from '@shared/external-browsers';
+import { useLayout } from '../layout';
 import { sessionTitle, useStore, useT } from '../store';
 import { Icon } from './Icon';
 
@@ -53,6 +55,8 @@ export function BrowserPane({ covered: coveredBy = false, onClose }: { covered?:
   const [state, setState] = useState<BrowserState | null>(null);
   const [address, setAddress] = useState('');
   const [editing, setEditing] = useState(false);
+  const isMac = useStore((s) => s.info?.platform) === 'darwin';
+  const preferredBrowser = useLayout((l) => l.externalBrowser);
   const body = useRef<HTMLDivElement>(null);
   const covered = useModalOpen() || coveredBy;
 
@@ -110,6 +114,14 @@ export function BrowserPane({ covered: coveredBy = false, onClose }: { covered?:
   const tabs = state?.tabs ?? [];
   const tabName = (tab: { title: string; url: string }) => tab.title || hostOf(tab.url) || t('browser.newTab');
   const [notice, setNotice] = useState<string | null>(null);
+  const openExternal = async (target: 'page' | 'chatgpt') => {
+    setNotice(null);
+    try {
+      await api().browserOpenExternal(target, isMac ? preferredBrowser : 'default');
+    } catch {
+      setNotice(t('browser.openExternalFailed'));
+    }
+  };
   // Bring the sign-ins of a browser you use: macOS asks first; then the pane offers its sites one by one.
   const importFrom = async (id: string, name: string) => {
     setNotice(null);
@@ -191,6 +203,27 @@ export function BrowserPane({ covered: coveredBy = false, onClose }: { covered?:
           <Icon name="close" size={14} />
         </button>
       </form>
+      <div className="browser-external">
+        {isMac && (
+          <label>
+            {t('browser.externalBrowser')}
+            <select value={preferredBrowser} onChange={(event) => {
+              const browser = event.target.value;
+              if (isExternalBrowser(browser)) useLayout.setState({ externalBrowser: browser });
+            }}>
+              {Object.entries(EXTERNAL_BROWSERS).map(([id, browser]) => (
+                <option key={id} value={id}>{browser?.label ?? t('browser.externalDefault')}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        <button type="button" className="icon-btn" disabled={!state?.canOpenExternal} onClick={() => void openExternal('page')} title={t('browser.openExternal')} aria-label={t('browser.openExternal')}>
+          <Icon name="open" size={14} />
+        </button>
+        <button type="button" className="browser-chatgpt" onClick={() => void openExternal('chatgpt')} title={t('browser.openChatGpt')} aria-label={t('browser.openChatGpt')}>
+          ChatGPT
+        </button>
+      </div>
       {/* Always there, so the page never moves: the page's title, or who has the browser. */}
       {(!empty || driving || state?.userControl) && (
         <div className={`browser-status ${state?.userControl ? 'yours' : driving ? 'driving' : ''}`} role="status" title={state?.userControl ? t('browser.yours') : driving ? t('browser.driving', { agent }) : state?.title}>
