@@ -269,6 +269,10 @@ export function registerIpc(deps: IpcDeps): void {
   ipcMain.handle(Channels.browserState, () => deps.browser.state());
   ipcMain.on(Channels.browserBounds, (_e, value: unknown) => deps.browser.setBounds(bounds(value)));
   ipcMain.handle(Channels.browserOpen, (_e, url: unknown) => deps.browser.open(text(url, 'address', 4096)));
+  ipcMain.handle(Channels.browserOpenExternal, (e, target: unknown, browser: unknown) => {
+    if (!e.senderFrame || e.senderFrame !== e.sender.mainFrame) throw new Error('Invalid browser frame');
+    return deps.browser.openExternal(target, browser, e.sender);
+  });
   ipcMain.handle(Channels.browserBack, () => deps.browser.back());
   ipcMain.handle(Channels.browserForward, () => deps.browser.forward());
   ipcMain.handle(Channels.browserReload, () => deps.browser.reload());

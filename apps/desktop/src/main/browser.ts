@@ -1,11 +1,14 @@
+import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
-import { app, session, WebContentsView, type BrowserWindow, type Rectangle, type Session, type WebContents } from 'electron';
+import { promisify } from 'node:util';
+import { app, session, shell, WebContentsView, type BrowserWindow, type Rectangle, type Session, type WebContents } from 'electron';
 import type { SessionMcpServer } from '@alchemist-coder/core';
 import { BROWSER_MAX_TABS, type BrowserState } from '../shared/api';
-import { clickScript, focusScript, formatSnapshot, KEYS, keyScript, locateScript, normalizeUrl, SNAPSHOT_SCRIPT, type Key, type PageSnapshot } from './browser-page';
+import { EXTERNAL_BROWSERS, isExternalBrowser } from '../shared/external-browsers';
+import { clickScript, externalBrowserUrl, focusScript, formatSnapshot, KEYS, keyScript, locateScript, normalizeUrl, SNAPSHOT_SCRIPT, type Key, type PageSnapshot } from './browser-page';
 import {
   acceptLanguages,
   activeAfterClose,
@@ -28,6 +31,8 @@ import {
 import { CHROMIUM_BROWSERS, installedBrowsers, readChromiumCookies } from './chrome-cookies';
 
 export type { BrowserState };
+
+const launchMacBrowser = promisify(execFile);
 
 export const SERVER_NAME = 'alchemist_browser';
 /** Its own isolated world: a page's scripts never see ours. */
@@ -385,8 +390,10 @@ export class BrowserHost {
     const b = this.browsers.get(this.shown);
     const wc = b ? this.front(b)?.view.webContents : undefined;
     const recent = (x: ProjectBrowser) => this.driven(x);
+    const url = wc?.getURL() ?? '';
     return {
-      url: wc?.getURL() ?? '',
+      url,
+      canOpenExternal: externalBrowserUrl(url) !== null,
       title: wc?.getTitle() ?? '',
       loading: wc?.isLoading() ?? false,
       canGoBack: wc?.navigationHistory.canGoBack() ?? false,
@@ -580,6 +587,22 @@ export class BrowserHost {
     if (front?.token && Date.now() - front.usedAt < TAB_IDLE_MS) this.newTab(b, url);
     else await this.ensureFront(b).view.webContents.loadURL(url).catch(() => {});
     this.emit();
+  }
+
+  /** The app's toolbar can hand off a page address, with no session data. */
+  async openExternal(target: unknown, browser: unknown, sender: WebContents): Promise<void> {
+    if (sender !== this.window()?.webContents) throw new Error('Invalid browser sender');
+    if (target !== 'page' && target !== 'chatgpt') throw new Error('Invalid browser destination');
+    if (!isExternalBrowser(browser)) throw new Error('Invalid external browser');
+    const url = target === 'chatgpt' ? 'https://chatgpt.com/' : externalBrowserUrl(this.shownWc()?.getURL() ?? '');
+    if (!url) throw new Error('That page cannot be opened in another browser');
+    if (browser === 'default') return shell.openExternal(url);
+    if (process.platform !== 'darwin') throw new Error('The browser selector is available on macOS');
+    try {
+      await launchMacBrowser('/usr/bin/open', ['-b', EXTERNAL_BROWSERS[browser].bundleId, url], { timeout: 10_000 });
+    } catch {
+      throw new Error('Could not open the selected browser');
+    }
   }
 
   /** A new tab, in front (empty, or on an address). */
