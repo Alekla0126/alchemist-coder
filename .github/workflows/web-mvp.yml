@@ -1,0 +1,48 @@
+name: Web MVP
+
+on:
+  push:
+    branches: [main, codex/alchemist-web-mvp]
+    paths:
+      - apps/web/**
+      - apps/desktop/**
+      - packages/**
+      - '**/package.json'
+      - pnpm-lock.yaml
+      - .github/workflows/web-mvp.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser-ide:
+    name: Web → Linux runner → reopened IDE
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 8.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm web:test
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Install Chromium for the integration test
+        run: |
+          npm install --prefix "$RUNNER_TEMP/alchemist-playwright" --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/alchemist-playwright/node_modules/.bin/playwright" install --with-deps chromium
+      - run: docker build --tag alchemist-coder-web:test apps/web
+      - name: Verify the Linux runner and both clients
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/alchemist-playwright/node_modules"
+          xvfb-run -a -s '-screen 0 1600x1000x24' node apps/web/test/browser-ide.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-ide-evidence
+          path: output/playwright/

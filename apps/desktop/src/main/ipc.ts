@@ -31,6 +31,7 @@ import type { AutomationHost } from './automation-host';
 import { listSubagents } from './subagents';
 import { gitAction, gitOverview } from './git-overview';
 import { showAttention } from './dock';
+import { RemoteOrganization } from './remote-organization';
 
 const text = (value: unknown, name: string, max = 512): string => {
   if (typeof value !== 'string' || value.length === 0 || value.length > max) throw new Error(`Invalid ${name}`);
@@ -108,6 +109,10 @@ export function cleanStarters(input: unknown): Record<string, StarterAgent> {
 }
 
 export function registerIpc(deps: IpcDeps): void {
+  const remote = new RemoteOrganization(deps.dataDir);
+  ipcMain.handle(Channels.remoteOrganization, () => remote.state());
+  ipcMain.handle(Channels.connectRemoteOrganization, (_e, origin: unknown, token: unknown) => remote.connect(origin, token));
+  ipcMain.handle(Channels.disconnectRemoteOrganization, () => remote.disconnect());
   const withReader = <T>(fallback: T, fn: (r: IndexReader) => T): T => {
     const r = deps.reader();
     return r ? fn(r) : fallback;

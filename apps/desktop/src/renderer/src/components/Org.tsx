@@ -28,6 +28,7 @@ import { closeDrawer, openOrgNavigation, toggleSidebar, useViewport, type OrgSec
 import { organizationTasks } from '../org-navigation';
 import { botState } from '../org-model';
 import { openMember } from '../actions/org';
+import { RemoteOrganizationPanel } from './RemoteOrganization';
 
 type T = ReturnType<typeof useT>;
 const MODES: PermissionMode[] = ['default', 'acceptEdits', 'plan', 'bypassPermissions'];
@@ -1476,6 +1477,8 @@ function OrganizationSettings() {
 }
 
 export function OrgView() {
+  const [remote, setRemote] = useState(false);
+  const spanish = useStore((s) => s.locale === 'es');
   const team = useStore((s) => s.botTeams.find((x) => x.id === s.activeTeamId));
   const member = useStore((s) => s.botConfigs.find((c) => c.id === s.activeMemberId));
   const automation = useStore((s) => s.automations.find((x) => x.automation.id === s.activeAutomationId));
@@ -1485,7 +1488,12 @@ export function OrgView() {
   const adding = useStore((s) => s.botConfigDialog);
   return (
     <>
-      {configuration && !team && !member && !automation ? <OrganizationSettings /> : team ? <TeamView team={team} /> : member ? <MemberPanel key={member.id} member={member} /> : automation ? <AutomationView state={automation} /> : <OrgHome />}
+      <div className="org-remote-toolbar">
+        <button className="btn-ghost small" data-testid="organization-server" aria-pressed={remote} onClick={() => setRemote(!remote)}>
+          {remote ? (spanish ? 'Volver a Organización' : 'Back to Organization') : (spanish ? 'Organización del servidor' : 'Server organization')}
+        </button>
+      </div>
+      {remote ? <RemoteOrganizationPanel /> : configuration && !team && !member && !automation ? <OrganizationSettings /> : team ? <TeamView team={team} /> : member ? <MemberPanel key={member.id} member={member} /> : automation ? <AutomationView state={automation} /> : <OrgHome />}
       {newAutomation && <NewAutomationDialog />}
       {adding && <AddAgentDialog leadId={typeof adding === 'object' ? adding.leadId : null} onClose={() => useStore.setState({ botConfigDialog: false })} />}
     </>

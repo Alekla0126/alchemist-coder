@@ -13,6 +13,8 @@
     "dev": "pnpm --filter @alchemist-coder/desktop dev",
     "build": "pnpm --filter @alchemist-coder/desktop build",
     "test": "vitest run",
+    "web:start": "node apps/web/start.mjs",
+    "web:test": "node --test apps/web/test/organization.test.mjs",
     "typecheck": "pnpm -r --parallel typecheck",
     "index:smoke": "node --experimental-strip-types packages/indexer/scripts/smoke.ts",
     "package:mac": "pnpm --filter @alchemist-coder/desktop package:mac"

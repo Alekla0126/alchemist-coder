@@ -12,3 +12,5 @@ coverage/
 *.db-wal
 *.db-shm
 .captures/
+/data/
+/apps/web/.env

@@ -24,6 +24,10 @@ A free, open-source desktop app for Claude Code and Codex. Follow every agent an
 
 > **Version 1.3.9**, in English, Español, Português, Français, Deutsch, Italiano, Русский, 日本語, 한국어, 简体中文 and हिन्दी. [Download](https://coder.alekla.com/#download) for macOS (Apple Silicon or Intel), Windows or Linux (AppImage or .deb), or from [Releases](https://github.com/Alekla0126/alchemist-coder/releases). The builds aren't signed with an Apple or Microsoft certificate yet. The first time on a Mac, macOS says it can't verify the app: click Done, then open System Settings → Privacy & Security and click Open Anyway. On Windows, if SmartScreen warns you, choose More info → Run anyway. Feedback and issues are welcome.
 
+## Alchemist Coder Web
+
+The self-hosted preview runs a server-side QA task from a browser and shows the same progress and result in the Community IDE under **Organization → Server organization**. [Setup and deployment guide (Español)](apps/web/README.md).
+
 ## What it does
 
 - **Autopilot (new in 1.3).** One switch in the title bar and your agents stop waiting for you: permissions are allowed once, questions go back to the agent to decide, and plans and automation steps are approved for you. What can't be undone (`sudo`, force-pushes, publishing to npm, cargo, GitHub releases, the stores or Docker, wiping a disk) is always refused. The Coordinator has its own "Decides everything" switch for the organization, and saves a short lesson after each mistake that every later prompt carries.
@@ -79,7 +83,7 @@ Conversations, the organization, the Arena and automations all run on the same h
 
 Alchemist Coder never charges for tokens: you bring your own models, subscriptions and API keys.
 
-**No telemetry, no account.** The app sends nothing about you or your code anywhere. On its own it only asks npm and PyPI which agent CLI versions are current; it talks to Telegram only if you turn on your own bot, to Kimi only if you give it a Kimi token, and to Google and Apple (with uv fetching app-console-mcp from GitHub the first time) only for the store services you set up. Everything else stays on your computer.
+**No telemetry, no account.** The app sends no telemetry about you or your code. On its own it only asks npm and PyPI which agent CLI versions are current; it talks to Telegram only if you turn on your own bot, to Kimi only if you give it a Kimi token, and to Google and Apple (with uv fetching app-console-mcp from GitHub the first time) only for the store services you set up. If you connect Alchemist Coder Web, the IDE requests the execution journal from your server with a read-only token.
 
 ## Requirements
 

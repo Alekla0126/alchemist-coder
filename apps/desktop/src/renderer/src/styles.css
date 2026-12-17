@@ -2968,3 +2968,20 @@ body { text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; 
   .org-nav-section.expanded { min-height: 65px; }
   .org-nav-automations { max-height: 60px; }
 }
+.org-remote-toolbar { display: flex; flex: none; justify-content: flex-end; padding: 4px 16px; border-bottom: 1px solid var(--line); }
+.org-remote-panel { width: min(100%, 1020px); padding: 24px; margin: 0 auto; overflow: auto; }
+.org-remote-panel h2, .org-remote-panel h3 { margin: 0 0 12px; }
+.org-remote-panel p { color: var(--fg-2); }
+.org-remote-connect { display: grid; justify-items: start; gap: 12px; max-width: 460px; }
+.org-remote-connect label { display: grid; width: 100%; gap: 4px; }
+.org-remote-connect input { min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-card); color: var(--fg); }
+.org-remote-connection { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.org-remote-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr); gap: 16px; margin-top: 20px; }
+.org-remote-list { border-top: 1px solid var(--line); }
+.org-remote-list h3 { padding-top: 10px; }
+.org-remote-list button { display: flex; width: 100%; flex-direction: column; align-items: start; padding: 8px; }
+.org-remote-list button[aria-pressed='true'] { background: var(--bg-hl); }
+.org-remote-list small, .org-remote-receipt code { color: var(--fg-2); }
+.org-remote-receipt { min-width: 0; overflow-wrap: anywhere; padding: 16px; border-top: 2px solid var(--accent); background: var(--bg-card); }
+.org-remote-receipt li + li { margin-top: 10px; }
+@media (max-width: 760px) { .org-remote-workspace { grid-template-columns: 1fr; } }
