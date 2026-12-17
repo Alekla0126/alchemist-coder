@@ -2,7 +2,15 @@ name: Web MVP
 
 on:
   push:
-    branches: [main, codex/alchemist-web-mvp]
+    branches: [main]
+    paths:
+      - apps/web/**
+      - apps/desktop/**
+      - packages/**
+      - '**/package.json'
+      - pnpm-lock.yaml
+      - .github/workflows/web-mvp.yml
+  pull_request:
     paths:
       - apps/web/**
       - apps/desktop/**
@@ -11,6 +19,10 @@ on:
       - pnpm-lock.yaml
       - .github/workflows/web-mvp.yml
   workflow_dispatch:
+
+concurrency:
+  group: web-mvp-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
