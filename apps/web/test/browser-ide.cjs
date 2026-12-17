@@ -50,17 +50,16 @@ async function desktop(profile) {
   });
 }
 
-async function serverOrganization(app) {
-  const page = await app.firstWindow();
+async function openServerOrganization(page) {
+  await page.getByTitle(/^(Organización|Organization) \(/).click({ timeout: 15000 });
   await page.getByTestId('organization-server').click({ timeout: 15000 });
   await page.getByRole('heading', { name: organization }).waitFor({ timeout: 10000 });
-  return page;
 }
 
 async function verify() {
   await mkdir(output, { recursive: true });
   const profile = await mkdtemp(join(tmpdir(), 'alchemist-ide-'));
-  await writeFile(join(profile, 'settings.json'), JSON.stringify({ mode: 'bots', locale: 'es' }));
+  await writeFile(join(profile, 'settings.json'), JSON.stringify({ locale: 'es' }));
   let container, browser, app, web, ide;
   try {
     container = startRuntime();
@@ -73,7 +72,8 @@ async function verify() {
     await web.getByRole('heading', { name: 'Organización', exact: true }).waitFor();
 
     app = await desktop(profile);
-    ide = await serverOrganization(app);
+    ide = await app.firstWindow();
+    await openServerOrganization(ide);
     await web.getByRole('button', { name: 'Iniciar comprobación' }).click();
     const running = web.locator('[data-run-status="running"]');
     await running.waitFor();
@@ -105,7 +105,8 @@ async function verify() {
     assert.equal(await web.locator('.result').textContent(), run.result);
 
     app = await desktop(profile);
-    ide = await serverOrganization(app);
+    ide = await app.firstWindow();
+    await openServerOrganization(ide);
     const receipt = ide.locator(`${ideReceipt}[data-run-status="completed"]`);
     await receipt.waitFor({ timeout: 10000 });
     assert.equal(await receipt.getByTestId('remote-run-result').textContent(), run.result);
