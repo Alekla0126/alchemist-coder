@@ -4,14 +4,14 @@ import { useStore } from '../store';
 
 const labels = {
   en: {
-    name: 'Server organization', connect: 'Connect', disconnect: 'Disconnect', origin: 'Server URL', token: 'IDE token',
+    name: 'Server organization', back: 'Back to Organization', connect: 'Connect', disconnect: 'Disconnect', origin: 'Server URL', token: 'IDE token',
     loading: 'Checking the server…', online: 'Server connected', offline: 'Server offline. Showing the last received data.',
     unavailable: 'Could not connect. Check the server URL and its IDE token.', temporary: 'Connected for this session. A system keyring is required to save the token.',
     empty: 'Runs started from the web will appear here.', progress: 'Progress and result', runId: 'Run',
     status: { queued: 'Queued', running: 'Running', cancelling: 'Cancellation requested', completed: 'Completed', cancelled: 'Cancelled', failed: 'Failed', interrupted: 'Interrupted', pending: 'Pending', passed: 'Passed' },
   },
   es: {
-    name: 'Organización del servidor', connect: 'Conectar', disconnect: 'Desconectar', origin: 'Dirección del servidor', token: 'Clave del IDE',
+    name: 'Organización del servidor', back: 'Volver a Organización', connect: 'Conectar', disconnect: 'Desconectar', origin: 'Dirección del servidor', token: 'Clave del IDE',
     loading: 'Consultando el servidor…', online: 'Servidor conectado', offline: 'Servidor desconectado. Se muestran los últimos datos recibidos.',
     unavailable: 'No se pudo conectar. Revisa la dirección del servidor y la clave del IDE.', temporary: 'Conexión activa en esta sesión. Para guardar la clave se necesita el llavero del sistema.',
     empty: 'Las ejecuciones iniciadas desde la web aparecerán aquí.', progress: 'Avance y resultado', runId: 'Ejecución',
@@ -19,7 +19,7 @@ const labels = {
   },
 };
 
-export function RemoteOrganizationPanel() {
+export function RemoteOrganizationPanel({ onBack }: { onBack: () => void }) {
   const language = useStore((state) => state.locale === 'es' ? 'es' : 'en');
   const copy = labels[language];
   const [state, setState] = useState<RemoteOrganizationState>();
@@ -75,6 +75,7 @@ export function RemoteOrganizationPanel() {
   const run = snapshot?.runs.find((item) => item.id === selectedId) ?? snapshot?.runs[0];
   return (
     <section className="org-remote-panel" aria-labelledby="server-organization-title">
+      <button className="btn-ghost small org-remote-back" onClick={onBack}>{copy.back}</button>
       <h2 id="server-organization-title">{snapshot?.organization ?? copy.name}</h2>
       {!state ? <p role="status">{copy.loading}</p> : state.status === 'unconfigured' ? (
         <form className="org-remote-connect" onSubmit={connect}>

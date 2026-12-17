@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const { randomBytes } = require('node:crypto');
+const { once } = require('node:events');
 const { mkdir, mkdtemp, rm, writeFile } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
@@ -41,7 +42,8 @@ async function desktop(profile) {
   const requireDesktop = createRequire(join(root, 'apps/desktop/package.json'));
   return _electron.launch({
     executablePath: requireDesktop('electron'),
-    args: [join(root, 'apps/desktop'), `--profile=${profile}`],
+    // The hosted Linux fixture has no Chromium user-namespace sandbox.
+    args: ['--no-sandbox', join(root, 'apps/desktop'), `--profile=${profile}`],
     cwd: root,
     env: { ...process.env, ALCHEMIST_ORG_URL: origin, ALCHEMIST_ORG_TOKEN: ideToken },
     timeout: 30000,
@@ -81,7 +83,8 @@ async function verify() {
     await ide.locator(`${ideReceipt}[data-run-status="running"]`).waitFor({ timeout: 8000 });
 
     const processBefore = app.process();
-    await app.close();
+    const exited = once(processBefore, 'exit', { signal: AbortSignal.timeout(10000) });
+    await Promise.all([app.close(), exited]);
     app = undefined;
     ide = undefined;
     assert.ok(processBefore.exitCode !== null || processBefore.signalCode !== null, 'The first Electron process must have exited');
