@@ -31,6 +31,7 @@ import type { AutomationHost } from './automation-host';
 import { listSubagents } from './subagents';
 import { gitAction, gitOverview } from './git-overview';
 import { showAttention } from './dock';
+import type { RemoteOrganization } from './remote-organization';
 
 const text = (value: unknown, name: string, max = 512): string => {
   if (typeof value !== 'string' || value.length === 0 || value.length > max) throw new Error(`Invalid ${name}`);
@@ -79,6 +80,7 @@ export interface IpcDeps {
   board: BoardService;
   automations: AutomationHost;
   browser: BrowserHost;
+  remoteOrganization: RemoteOrganization;
   /** Takes a pasted Pro license key or invitation; absent when this copy has no Pro module. */
   proActivate?: (code: string) => Promise<ProActivation>;
   proAccountStart?: () => Promise<boolean>;
@@ -108,6 +110,9 @@ export function cleanStarters(input: unknown): Record<string, StarterAgent> {
 }
 
 export function registerIpc(deps: IpcDeps): void {
+  ipcMain.handle(Channels.remoteOrganization, () => deps.remoteOrganization.state());
+  ipcMain.handle(Channels.connectRemoteOrganization, (_e, origin: unknown, token: unknown) => deps.remoteOrganization.connect(origin, token));
+  ipcMain.handle(Channels.disconnectRemoteOrganization, () => deps.remoteOrganization.disconnect());
   const withReader = <T>(fallback: T, fn: (r: IndexReader) => T): T => {
     const r = deps.reader();
     return r ? fn(r) : fallback;

@@ -35,6 +35,7 @@ import { KeychainSecretStore } from './secrets';
 import { Voice } from './voice';
 import { checkoutLink, loadPersonalModule, loadProModule } from './extensions';
 import { ProAccountFlow } from './pro-account';
+import { RemoteOrganization } from './remote-organization';
 import workerPath from './indexer-worker?modulePath';
 
 registerPreviewScheme();
@@ -439,7 +440,8 @@ void app.whenReady().then(async () => {
     if ('autopilot' in patch) autopilotChanged();
     else if ('locale' in patch) buildMenu();
   };
-  registerIpc({ info: appInfo, bots, starterGroups, settings, onSettingsChanged, reader: () => reader, progress: () => progress, onRendered: () => void capture(), runner, tasks, preview, hub, backup, reviews, usage, exportSession: (id, format) => (reader ? exportSession(window, reader, id, format) : Promise.reject(new Error('The index is still loading'))), workspace, terminals, voice: new Voice(secrets, userData), dataDir: userData, board, automations, browser, proActivate: pro?.activate ? (code) => pro.activate!({ userData }, code) : undefined, proAccountStart: async () => {
+  const remoteOrganization = new RemoteOrganization(userData);
+  registerIpc({ info: appInfo, bots, starterGroups, settings, onSettingsChanged, reader: () => reader, progress: () => progress, onRendered: () => void capture(), runner, tasks, preview, hub, backup, reviews, usage, exportSession: (id, format) => (reader ? exportSession(window, reader, id, format) : Promise.reject(new Error('The index is still loading'))), workspace, terminals, voice: new Voice(secrets, userData), dataDir: userData, board, automations, browser, remoteOrganization, proActivate: pro?.activate ? (code) => pro.activate!({ userData }, code) : undefined, proAccountStart: async () => {
     const url = proAccount?.start();
     if (!url) return false;
     await shell.openExternal(url);

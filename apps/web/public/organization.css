@@ -1,0 +1,66 @@
+:root {
+  color-scheme: dark;
+  --canvas: #101b2b;
+  --surface: #18263a;
+  --line: #35455e;
+  --text: #f2f6fc;
+  --muted: #b3c3d8;
+  --action: #a6caff;
+  --live: #9cdec3;
+  font: 16px/1.5 "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  color: var(--text);
+  background: var(--canvas);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+.masthead { display: flex; align-items: center; gap: 22px; padding: 16px clamp(20px, 6vw, 88px); border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: 14px; font-weight: 650; }
+.mark { width: 16px; height: 16px; margin-right: 4px; border: 2px solid var(--action); border-radius: 3px; transform: rotate(45deg); }
+.connection { margin: 0 0 0 auto; color: var(--muted); font-size: .85rem; }
+.connection[data-live='true'] { color: var(--live); }
+.connection[data-live='true']::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 9px; border-radius: 50%; background: currentColor; }
+main { width: min(1150px, calc(100% - 40px)); margin: 0 auto; padding: 52px 0; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: clamp(2rem, 5vw, 3.25rem); line-height: 1.12; letter-spacing: -.045em; }
+h2 { font-size: 1.12rem; }
+h3 { margin: 20px 0 8px; font-size: 1.35rem; }
+p { color: var(--muted); }
+button, input { font: inherit; }
+button { min-height: 40px; padding: 8px 15px; border: 1px solid transparent; border-radius: 6px; text-align: left; color: #142137; background: var(--action); font-weight: 650; cursor: pointer; }
+button:disabled { opacity: .55; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--live); outline-offset: 3px; }
+button.quiet { border-color: var(--line); background: transparent; color: var(--text); }
+.page-title { display: flex; justify-content: space-between; align-items: end; gap: 22px; margin-bottom: 34px; }
+.page-title p { margin-top: 8px; }
+.workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); align-items: start; gap: 30px; }
+.team { border-block: 1px solid var(--line); min-width: 0; }
+.team-title { display: flex; justify-content: space-between; padding: 14px 3px; border-bottom: 1px solid var(--line); }
+.team-title span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.team > p { padding: 18px 3px; }
+.team ul { list-style: none; margin: 0; padding: 0; }
+.team li + li { border-top: 1px solid var(--line); }
+.team button { display: flex; width: 100%; flex-direction: column; gap: 5px; align-items: start; padding: 14px 12px; border-radius: 0; background: transparent; color: var(--text); }
+.team button[aria-pressed='true'] { border-left-color: var(--action); background: var(--surface); }
+.team small, time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.detail { min-width: 0; padding: clamp(18px, 4vw, 32px); background: var(--surface); border-top: 2px solid var(--action); }
+.detail h2 { color: var(--muted); }
+.detail p { margin-top: 10px; }
+.detail ol { list-style: none; padding: 0; margin: 20px 0; }
+.detail li { margin-left: 6px; padding: 0 0 15px 17px; border-left: 1px solid var(--line); }
+.detail li strong::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-left: -22px; margin-right: 14px; background: var(--line); border-radius: 50%; }
+.detail li[data-step='passed'] strong::before { background: var(--live); }
+.detail li[data-step='running'] strong::before { background: var(--action); }
+.detail li p { margin: 4px 0 0; }
+.result { border-top: 1px solid var(--line); padding-top: 14px; }
+.signin { max-width: 470px; padding-top: 20px; }
+.signin form { display: grid; gap: 12px; margin-top: 30px; }
+.signin input { min-width: 0; padding: 10px 13px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); }
+.error { margin-top: 22px; color: #ffd0c7; }
+@media (max-width: 700px) {
+  .masthead { padding-inline: 20px; gap: 12px; }
+  main { padding-top: 34px; }
+  .workspace { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .page-title { align-items: start; flex-direction: column; }
+  .connection { max-width: 135px; }
+}
