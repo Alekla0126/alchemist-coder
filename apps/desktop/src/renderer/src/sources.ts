@@ -6,6 +6,7 @@ export const SOURCES: Record<Source, { label: string; glyph: string }> = {
   codex: { label: 'Codex', glyph: '◎' },
   gemini: { label: 'Gemini CLI', glyph: '✦' },
   grok: { label: 'Grok Build', glyph: '𝕏' },
+  kimi: { label: 'Kimi Code', glyph: 'K' },
 };
 
 export const sourceOf = (s: string) => SOURCES[s as Source] ?? { label: s, glyph: '•' };

@@ -107,6 +107,29 @@ export function geminiAgent(options: AgentOptions & { bin?: string } = {}): Harn
   );
 }
 
+/** Kimi Code through its native ACP mode and the user's own CLI login. */
+export function kimiAgent(options: AgentOptions & { bin?: string; detectBinary?: typeof detectBinary } = {}): HarnessAdapter {
+  const bin = options.bin ?? 'kimi';
+  const detect = options.detectBinary ?? detectBinary;
+  return acpHarness(
+    {
+      id: 'kimi',
+      label: 'Kimi Code',
+      async resolve() {
+        const d = await detect(bin);
+        return d.installed ? { command: bin, args: ['acp'], version: d.version } : null;
+      },
+      modes: {
+        default: { modes: ['default'] },
+        acceptEdits: { modes: ['auto', 'acceptEdits'] },
+        plan: { modes: ['plan'] },
+        bypassPermissions: { modes: ['yolo'] },
+      },
+    },
+    options,
+  );
+}
+
 /** xAI's Grok Build (`grok agent stdio`), from PATH or through npx. */
 export function grokAgent(options: AgentOptions & { bin?: string } = {}): HarnessAdapter {
   const bin = options.bin ?? 'grok';

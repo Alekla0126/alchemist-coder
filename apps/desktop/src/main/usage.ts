@@ -299,8 +299,16 @@ export async function codexUsage(homes: UsageHomes, now = Date.now(), seen: Code
   return null;
 }
 
-/** Kimi Code's sign-in as the `kimi` CLI keeps it, and where its usage is. */
-export const kimiHome = () => join(homedir(), '.kimi');
+/** The home holding Kimi Code's active sign-in, including the legacy credential the new CLI accepts. */
+export const kimiHome = (home = homedir()) => {
+  if (process.env.KIMI_CODE_HOME) return process.env.KIMI_CODE_HOME;
+  const current = join(home, '.kimi-code');
+  const legacy = join(home, '.kimi');
+  const signedIn = (root: string) => existsSync(join(root, 'credentials', 'kimi-code.json'));
+  if (signedIn(current)) return current;
+  if (signedIn(legacy)) return legacy;
+  return existsSync(current) ? current : legacy;
+};
 const kimiUsageUrl = () => `${(process.env.KIMI_CODE_BASE_URL ?? 'https://api.kimi.com/coding/v1').replace(/\/$/, '')}/usages`;
 
 const toInt = (v: unknown): number | null => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Math.trunc(Number(v)));
@@ -341,6 +349,12 @@ function kimiMinutes(...sources: Array<Record<string, any>>): number | null {
  */
 export function parseKimiUsage(payload: Record<string, any>, now = Date.now()): KimiWindow[] {
   const row = (d: Record<string, any>, label: string, minutes: number | null): KimiWindow | null => {
+    const rawRatio = d.used_ratio ?? d.usedRatio;
+    const ratio = Number(rawRatio);
+    if (rawRatio != null && rawRatio !== '' && Number.isFinite(ratio)) {
+      const percent = Math.max(0, Math.min(100, ratio <= 1 ? ratio * 100 : ratio));
+      return { label: String(d.name ?? d.title ?? label), minutes, used: percent, limit: 100, percent, resetsAt: kimiReset(d, now) };
+    }
     const limit = toInt(d.limit);
     let used = toInt(d.used);
     const remaining = toInt(d.remaining);
@@ -350,6 +364,22 @@ export function parseKimiUsage(payload: Record<string, any>, now = Date.now()): 
     return { label: String(d.name ?? d.title ?? label), minutes, used: used ?? 0, limit: limit ?? 0, percent, resetsAt: kimiReset(d, now) };
   };
   const out: KimiWindow[] = [];
+  const managed = (key: string, label: string, minutes: number | null) => {
+    const usages = payload.usages;
+    const d = Array.isArray(usages)
+      ? usages.find((item) => item && typeof item === 'object' && String(item.limit_type ?? item.type ?? item.id ?? item.name ?? '').toLowerCase() === key)
+      : usages && typeof usages === 'object'
+        ? usages[key]
+        : null;
+    if (!d || typeof d !== 'object') return;
+    const r = row(d as Record<string, any>, label, minutes);
+    if (r) out.push({ ...r, label });
+  };
+  managed('limit_5h', '5h limit', 300);
+  // A null weekly duration keeps it as the weekly ring when monthly limits are present too.
+  managed('limit_7d', 'Weekly limit', null);
+  managed('limit_month_total', 'Monthly limit', 30 * 1440);
+  managed('limit_month_code', 'Monthly code limit', 30 * 1440);
   if (payload.usage && typeof payload.usage === 'object') {
     const summary = row(payload.usage, 'Weekly limit', null);
     if (summary) out.push(summary);

@@ -17,6 +17,16 @@ describe('installing a missing agent', () => {
     expect(installStep('gemini', { ...missing, hasNpx: true })).toMatchObject({ what: 'cli', command: 'npm install -g @google/gemini-cli' });
     expect(installStep('claude-code', { ...missing, installed: true })).toBeNull();
   });
+
+  it('installs Kimi Code with its native installer even when Node.js is absent', () => {
+    expect(installStep('kimi', missing)).toEqual({
+      what: 'cli',
+      command: 'curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash',
+      url: 'https://github.com/MoonshotAI/kimi-code',
+    });
+    expect(installStep('kimi', { ...missing, platform: 'win32' })?.command).toBe('irm https://code.kimi.com/kimi-code/install.ps1 | iex');
+    expect(installStep('kimi', { ...missing, installed: true })).toBeNull();
+  });
 });
 
 describe('finding CLIs from the Dock', () => {

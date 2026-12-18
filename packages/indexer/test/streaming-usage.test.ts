@@ -40,7 +40,7 @@ describe('usage written while a reply streams', () => {
   writeFileSync(join(run, 'agent-wf.meta.json'), JSON.stringify({ agentType: 'general-purpose', spawnDepth: 1 }));
 
   const dbPath = join(root, 'index.db');
-  const indexer = new Indexer({ dbPath, claudeRoot, codexRoot: join(root, 'codex'), geminiRoot: join(root, 'gemini'), grokRoot: join(root, 'grok') });
+  const indexer = new Indexer({ dbPath, claudeRoot, codexRoot: join(root, 'codex'), geminiRoot: join(root, 'gemini'), grokRoot: join(root, 'grok'), kimiRoot: join(root, 'kimi'), kimiLegacyRoot: join(root, 'kimi-legacy') });
   indexer.indexAll();
   indexer.close();
   const reader = new IndexReader(dbPath);

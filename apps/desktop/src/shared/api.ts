@@ -1,4 +1,5 @@
 import type { AgentNode, IndexProgress, ModelSpec, PermissionMode, ProjectSummary, QuestionAnswer, RunnerEvent, SearchHit, SessionSummary, SlashCommand, PromptImage, TranscriptPage } from '@alchemist-coder/core';
+import type { ExternalBrowserId } from './external-browsers';
 
 export type { PermissionMode };
 
@@ -356,6 +357,7 @@ export interface PickedFile {
 /** The built-in browser (main/browser.ts), as its pane shows it. */
 export interface BrowserState {
   url: string;
+  canOpenExternal: boolean;
   title: string;
   loading: boolean;
   canGoBack: boolean;
@@ -1183,6 +1185,7 @@ export interface AlchemistApi {
   /** Where the page goes (null: the pane is closed or covered). */
   browserBounds(bounds: BrowserBounds | null): void;
   browserOpen(url: string): Promise<void>;
+  browserOpenExternal(target: 'page' | 'chatgpt', browser: ExternalBrowserId): Promise<void>;
   browserBack(): Promise<void>;
   browserForward(): Promise<void>;
   browserReload(): Promise<void>;
@@ -1395,6 +1398,7 @@ export const Channels = {
   browserChanged: 'browser:changed',
   browserBounds: 'browser:bounds',
   browserOpen: 'browser:open',
+  browserOpenExternal: 'browser:open-external',
   browserBack: 'browser:back',
   browserForward: 'browser:forward',
   browserReload: 'browser:reload',

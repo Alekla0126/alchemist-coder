@@ -24,6 +24,7 @@ export function commonBinDirs(platform: NodeJS.Platform, home: string, env: Node
   return [
     ...(platform === 'darwin' ? ['/opt/homebrew/bin', '/opt/homebrew/sbin'] : []),
     '/usr/local/bin',
+    join(home, '.kimi-code', 'bin'),
     join(home, '.local', 'bin'),
     join(home, '.npm-global', 'bin'),
     join(home, '.volta', 'bin'),

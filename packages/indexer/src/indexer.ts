@@ -6,6 +6,7 @@ import type { AgentStatus, IndexProgress, Source } from '@alchemist-coder/core';
 import { readClaudeFile, type ClaudeProgress, type SubagentMeta } from './claude.ts';
 import { parseCodexFile } from './codex.ts';
 import { geminiProjectRoot, grokSessionInfo, parseGeminiFile, parseGrokFile } from './acp-sources.ts';
+import { kimiSessionDir, kimiSessionId, kimiSessionInfo, parseKimiFile } from './kimi-sources.ts';
 import { migrate } from './schema.ts';
 import type { FileSummary } from './summary.ts';
 
@@ -24,6 +25,10 @@ export interface IndexerOptions {
   geminiRoot?: string;
   /** ~/.grok/sessions (Grok Build sessions) */
   grokRoot?: string;
+  /** ~/.kimi-code/sessions (Kimi Code 2.x sessions) */
+  kimiRoot?: string;
+  /** ~/.kimi/sessions (legacy Kimi CLI sessions) */
+  kimiLegacyRoot?: string;
   /** Alchemist's backup mirror: sessions the CLIs deleted are read from here instead. */
   backupRoot?: string | null;
   dbPath: string;
@@ -44,6 +49,8 @@ export interface SessionTask {
   source: Source;
   id: string;
   mainPath: string;
+  /** Kimi's state.json: title/cwd can change even when wire.jsonl does not. */
+  metaPath?: string | null;
   subagents: SessionFile[];
   archived: boolean;
   /** Read from Alchemist's backup because the CLI deleted the original. */
@@ -123,6 +130,8 @@ export class Indexer {
   readonly codexRoot: string;
   readonly geminiRoot: string;
   readonly grokRoot: string;
+  readonly kimiRoot: string;
+  readonly kimiLegacyRoot: string;
   backupRoot: string | null;
   private readonly now: () => number;
   private readonly onError: (error: unknown, context: string) => void;
@@ -140,6 +149,8 @@ export class Indexer {
     this.backupRoot = options.backupRoot ?? null;
     this.geminiRoot = options.geminiRoot ?? join(homedir(), '.gemini', 'tmp');
     this.grokRoot = options.grokRoot ?? join(process.env.GROK_HOME ?? join(homedir(), '.grok'), 'sessions');
+    this.kimiRoot = options.kimiRoot ?? join(homedir(), '.kimi-code', 'sessions');
+    this.kimiLegacyRoot = options.kimiLegacyRoot ?? join(homedir(), '.kimi', 'sessions');
     this.now = options.now ?? Date.now;
     this.onError = options.onError ?? (() => {});
     const db = this.db;
@@ -190,13 +201,26 @@ export class Indexer {
     claudeDirs(this.claudeRoot, false);
     codexDirs(this.codexRoot, (base) => base === 'archived_sessions');
     tasks.push(...this.geminiTasks(), ...this.grokTasks());
+    const kimi = this.kimiTasks();
+    const kimiIds = new Set(kimi.map((task) => task.id));
+    // A session migrated from ~/.kimi to ~/.kimi-code is one conversation, not two.
+    kimi.push(...this.kimiLegacyTasks().filter((task) => !kimiIds.has(task.id)));
+    tasks.push(...kimi);
     if (this.backupRoot) {
       // Sessions the CLIs have deleted live on in the backup; a live copy always wins.
       const live = new Set(tasks.map((t) => t.id));
       claudeDirs(join(this.backupRoot, 'claude'), true, live);
       codexDirs(join(this.backupRoot, 'codex'), () => true, live);
-      for (const task of [...this.geminiTasks(join(this.backupRoot, 'gemini')), ...this.grokTasks(join(this.backupRoot, 'grok'))]) {
-        if (!live.has(task.id)) tasks.push({ ...task, archived: true, preserved: true });
+      for (const task of [
+        ...this.geminiTasks(join(this.backupRoot, 'gemini')),
+        ...this.grokTasks(join(this.backupRoot, 'grok')),
+        ...this.kimiTasks(join(this.backupRoot, 'kimi')),
+        ...this.kimiLegacyTasks(join(this.backupRoot, 'kimi-legacy')),
+      ]) {
+        if (!live.has(task.id)) {
+          tasks.push({ ...task, archived: true, preserved: true });
+          live.add(task.id);
+        }
       }
     }
     return tasks;
@@ -275,6 +299,52 @@ export class Indexer {
     return { key: `grok:${id}`, source: 'grok', id, mainPath: path, subagents: [], archived: false, fallbackCwd: fallback };
   }
 
+  /** `~/.kimi-code/sessions/<workspace>/<session>/agents/main/wire.jsonl` */
+  kimiTasks(root = this.kimiRoot): SessionTask[] {
+    const out: SessionTask[] = [];
+    if (!existsSync(root)) return out;
+    for (const workspace of readdirSync(root, { withFileTypes: true })) {
+      if (!workspace.isDirectory()) continue;
+      for (const session of readdirSync(join(root, workspace.name), { withFileTypes: true })) {
+        if (!session.isDirectory()) continue;
+        const wire = join(root, workspace.name, session.name, 'agents', 'main', 'wire.jsonl');
+        if (existsSync(wire)) out.push(this.kimiTask(wire));
+      }
+    }
+    return out;
+  }
+
+  /** `~/.kimi/sessions/<workspace hash>/<session>/wire.jsonl` from the legacy CLI. */
+  kimiLegacyTasks(root = this.kimiLegacyRoot): SessionTask[] {
+    const out: SessionTask[] = [];
+    if (!existsSync(root)) return out;
+    for (const workspace of readdirSync(root, { withFileTypes: true })) {
+      if (!workspace.isDirectory()) continue;
+      for (const session of readdirSync(join(root, workspace.name), { withFileTypes: true })) {
+        if (!session.isDirectory()) continue;
+        const wire = join(root, workspace.name, session.name, 'wire.jsonl');
+        if (existsSync(wire)) out.push(this.kimiTask(wire));
+      }
+    }
+    return out;
+  }
+
+  kimiTask(path: string): SessionTask {
+    const info = kimiSessionInfo(path);
+    const id = kimiSessionId(path);
+    const state = join(kimiSessionDir(path), 'state.json');
+    return {
+      key: `kimi:${id}`,
+      source: 'kimi',
+      id,
+      mainPath: path,
+      metaPath: existsSync(state) ? state : null,
+      subagents: [],
+      archived: info?.archived === true,
+      fallbackCwd: typeof info?.cwd === 'string' ? info.cwd : null,
+    };
+  }
+
   codexTask(path: string, archived: boolean): SessionTask {
     const id = basename(path, '.jsonl').slice(-36);
     return { key: `codex:${path}`, source: 'codex', id, mainPath: path, subagents: [], archived, fallbackCwd: null };
@@ -321,7 +391,7 @@ export class Indexer {
   }
 
   private isUnchanged(task: SessionTask, known: Map<string, { mtime: number; size: number }>): boolean {
-    const paths = [task.mainPath, ...task.subagents.flatMap((s) => (s.metaPath ? [s.path, s.metaPath] : [s.path]))];
+    const paths = [task.mainPath, ...(task.metaPath ? [task.metaPath] : []), ...task.subagents.flatMap((s) => (s.metaPath ? [s.path, s.metaPath] : [s.path]))];
     return paths.every((path) => {
       const k = known.get(path);
       if (!k) return false;
@@ -330,11 +400,12 @@ export class Indexer {
     });
   }
 
-  private parseFile(path: string, source: Source): ParsedFile {
+  private parseFile(path: string, source: Source, metaPath: string | null = null): ParsedFile {
     const st = statSync(path);
     const mtime = Math.trunc(st.mtimeMs);
     const cached = this.cache.get(path);
-    if (cached && cached.mtime === mtime && cached.size === st.size) return { ...cached, changed: false };
+    // indexAll checks Kimi's state.json too; a watcher can ask for a state-only refresh directly.
+    if (!metaPath && cached && cached.mtime === mtime && cached.size === st.size) return { ...cached, changed: false };
     if (source === 'claude-code') {
       // A live transcript only grows: read what was appended, not the whole file again.
       const grew = !!cached?.progress && cached.ino === st.ino && st.size > cached.size;
@@ -346,7 +417,13 @@ export class Indexer {
       return parsed;
     }
     const summary =
-      source === 'codex' ? parseCodexFile(path) : source === 'gemini' ? parseGeminiFile(path).summary : parseGrokFile(path).summary;
+      source === 'codex'
+        ? parseCodexFile(path)
+        : source === 'gemini'
+          ? parseGeminiFile(path).summary
+          : source === 'kimi'
+            ? parseKimiFile(path).summary
+            : parseGrokFile(path).summary;
     const parsed = { summary, mtime, size: st.size, changed: true };
     // Rows are written to the database; the cache keeps only what the agent tree needs.
     this.cache.set(path, { ...parsed, summary: { ...summary, rows: [] } });
@@ -356,13 +433,13 @@ export class Indexer {
   /** Re-indexes one conversation (main transcript + subagents). Returns the session id. */
   indexSession(task: SessionTask): string | null {
     const now = this.now();
-    const main = this.parseFile(task.mainPath, task.source);
+    const main = this.parseFile(task.mainPath, task.source, task.metaPath);
     const subs = task.subagents.map((f) => ({ file: f, parsed: this.parseFile(f.path, 'claude-code'), meta: readMeta(f.metaPath) }));
     const summaries = new Map<string, FileSummary>([['main', main.summary]]);
     for (const s of subs) summaries.set(s.file.agentId, s.parsed.summary);
 
     const m = main.summary;
-    const sessionId = task.source === 'claude-code' || task.source === 'grok' ? task.id : (m.sessionId ?? task.id);
+    const sessionId = task.source === 'claude-code' || task.source === 'grok' || task.source === 'kimi' ? task.id : (m.sessionId ?? task.id);
     const title = m.customTitle ?? m.aiTitle ?? m.firstPrompt ?? m.firstReply ?? '(untitled)';
     const mainRecent = now - main.mtime < RECENT_MS;
     const mainStatus: AgentStatus =
@@ -461,7 +538,7 @@ export class Indexer {
         );
       }
       const files: Array<{ agentId: string; path: string; parsed: ParsedFile; metaPath: string | null }> = [
-        { agentId: 'main', path: task.mainPath, parsed: main, metaPath: null },
+        { agentId: 'main', path: task.mainPath, parsed: main, metaPath: task.metaPath ?? null },
         ...subs.map((s) => ({ agentId: s.file.agentId, path: s.file.path, parsed: s.parsed, metaPath: s.file.metaPath })),
       ];
       for (const f of files) {
@@ -563,6 +640,28 @@ export class Indexer {
         }),
       );
     }
+    const watchKimi = (root: string, backupName: string, legacy: boolean) => {
+      if (!existsSync(root)) return;
+      this.watchers.push(
+        watch(root, { recursive: true }, (_event, filename) => {
+          const f = filename?.toString();
+          if (!f) return;
+          const isWire = legacy ? /(^|[\\/])wire\.jsonl$/.test(f) : /agents[\\/]main[\\/]wire\.jsonl$/.test(f);
+          const isState = !legacy && /(^|[\\/])session_[^\\/]+[\\/]state\.json$/.test(f);
+          if (!isWire && !isState) return;
+          const asWire = (base: string) => {
+            const path = join(base, f);
+            return isState ? join(dirname(path), 'agents', 'main', 'wire.jsonl') : path;
+          };
+          const path = asWire(root);
+          const kept = this.backupRoot ? asWire(join(this.backupRoot, backupName)) : null;
+          if (existsSync(path)) schedule(this.kimiTask(path));
+          else if (kept && existsSync(kept)) schedule({ ...this.kimiTask(kept), archived: true, preserved: true });
+        }),
+      );
+    };
+    watchKimi(this.kimiRoot, 'kimi', false);
+    watchKimi(this.kimiLegacyRoot, 'kimi-legacy', true);
     for (const base of ['sessions', 'archived_sessions']) {
       const root = join(this.codexRoot, base);
       if (!existsSync(root)) continue;
@@ -599,6 +698,25 @@ export class Indexer {
         } catch (error) {
           this.onError(error, root);
         }
+      }
+      try {
+        const current = this.kimiTasks();
+        const ids = new Set(current.map((task) => task.id));
+        const liveKimi = [...current, ...this.kimiLegacyTasks().filter((task) => !ids.has(task.id))];
+        for (const task of liveKimi) {
+          let changed = false;
+          for (const path of [task.mainPath, ...(task.metaPath ? [task.metaPath] : [])]) {
+            const st = statSync(path, { throwIfNoEntry: false });
+            if (!st) continue;
+            const stamp = `${Math.trunc(st.mtimeMs)}:${st.size}`;
+            if (seen.get(path) === stamp) continue;
+            seen.set(path, stamp);
+            changed = true;
+          }
+          if (changed) schedule(task);
+        }
+      } catch (error) {
+        this.onError(error, this.kimiRoot);
       }
     }, codexPollMs);
     poll.unref();

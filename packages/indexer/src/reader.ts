@@ -8,6 +8,7 @@ import { SNIPPET_END, SNIPPET_START, toFtsQuery } from './search.ts';
 import type { RowRole } from './summary.ts';
 import { claudeEntry, codexEntry, mergeEntries } from './transcript.ts';
 import { parseGeminiFile, parseGrokFile } from './acp-sources.ts';
+import { parseKimiFile } from './kimi-sources.ts';
 
 type Row = Record<string, any>;
 
@@ -144,12 +145,12 @@ export class IndexReader {
 
   private whole = new Map<string, { mtime: number; entries: TranscriptEntry[] }>();
 
-  /** Gemini and Grok files are parsed as a whole (Gemini rewrites messages in place). */
+  /** Gemini, Grok and Kimi files are parsed as a whole rather than by byte offsets. */
   private wholeEntries(path: string, source: string): TranscriptEntry[] {
     const mtime = statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0;
     const hit = this.whole.get(path);
     if (hit && hit.mtime === mtime) return hit.entries;
-    const entries = (source === 'gemini' ? parseGeminiFile(path) : parseGrokFile(path)).entries;
+    const entries = (source === 'gemini' ? parseGeminiFile(path) : source === 'kimi' ? parseKimiFile(path) : parseGrokFile(path)).entries;
     if (this.whole.size > 20) this.whole.clear();
     this.whole.set(path, { mtime, entries });
     return entries;
@@ -183,7 +184,7 @@ export class IndexReader {
     const agent = this.db.prepare('SELECT file_path FROM agent WHERE session_id = ? AND id = ?').get(sessionId, agentId) as Row | undefined;
     const session = this.db.prepare('SELECT source FROM session WHERE id = ?').get(sessionId) as Row | undefined;
     if (!agent || !session) return { entries: [], total: 0, offset: 0, nextOffset: null };
-    if (session.source === 'gemini' || session.source === 'grok') {
+    if (session.source === 'gemini' || session.source === 'grok' || session.source === 'kimi') {
       let all: TranscriptEntry[] = [];
       try {
         all = this.wholeEntries(agent.file_path, session.source);

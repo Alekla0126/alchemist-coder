@@ -66,7 +66,7 @@ writeFileSync(
 utimesSync(join(grokDir, 'updates.jsonl'), old, old);
 
 const dbPath = join(root, 'index.db');
-const indexer = new Indexer({ dbPath, claudeRoot: join(root, 'none-claude'), codexRoot: join(root, 'none-codex'), geminiRoot, grokRoot });
+const indexer = new Indexer({ dbPath, claudeRoot: join(root, 'none-claude'), codexRoot: join(root, 'none-codex'), geminiRoot, grokRoot, kimiRoot: join(root, 'none-kimi'), kimiLegacyRoot: join(root, 'none-kimi-legacy') });
 indexer.indexAll();
 const reader = new IndexReader(dbPath);
 
@@ -109,7 +109,7 @@ describe('Grok Build sessions', () => {
     const backup = join(root, 'backup');
     cpSync(geminiRoot, join(backup, 'gemini'), { recursive: true });
     cpSync(grokRoot, join(backup, 'grok'), { recursive: true });
-    const withBackup = new Indexer({ dbPath, claudeRoot: join(root, 'none-claude'), codexRoot: join(root, 'none-codex'), geminiRoot, grokRoot, backupRoot: backup });
+    const withBackup = new Indexer({ dbPath, claudeRoot: join(root, 'none-claude'), codexRoot: join(root, 'none-codex'), geminiRoot, grokRoot, kimiRoot: join(root, 'none-kimi'), kimiLegacyRoot: join(root, 'none-kimi-legacy'), backupRoot: backup });
     rmSync(geminiFile);
     rmSync(grokDir, { recursive: true });
     withBackup.indexAll();

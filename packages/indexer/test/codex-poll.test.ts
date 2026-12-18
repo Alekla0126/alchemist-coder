@@ -7,7 +7,7 @@ import { buildFixtures, CODEX_ID } from './fixtures';
 const fx = buildFixtures();
 afterAll(() => rmSync(fx.root, { recursive: true, force: true }));
 it('refreshes streaming Codex sessions and discovers new rollouts without filesystem notifications', async () => {
-  const db = new Indexer({ dbPath: fx.dbPath, claudeRoot: fx.claudeRoot, codexRoot: fx.codexRoot, geminiRoot: fx.geminiRoot, grokRoot: fx.grokRoot });
+  const db = new Indexer({ dbPath: fx.dbPath, claudeRoot: fx.claudeRoot, codexRoot: fx.codexRoot, geminiRoot: fx.geminiRoot, grokRoot: fx.grokRoot, kimiRoot: fx.kimiRoot, kimiLegacyRoot: fx.kimiLegacyRoot });
   db.indexAll();
   const reader = new IndexReader(fx.dbPath);
   const changed: string[] = [];

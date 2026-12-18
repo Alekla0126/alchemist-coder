@@ -1,6 +1,6 @@
 import type { FileDiff } from './extensions.ts';
 /** Where a conversation came from. */
-export type Source = 'claude-code' | 'codex' | 'gemini' | 'grok';
+export type Source = 'claude-code' | 'codex' | 'gemini' | 'grok' | 'kimi';
 
 export type AgentStatus = 'running' | 'waiting' | 'done' | 'error' | 'interrupted' | 'idle';
 

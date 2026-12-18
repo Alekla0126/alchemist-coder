@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { IndexReader } from '@alchemist-coder/indexer';
 import { ExtensionRegistry } from '@alchemist-coder/core';
-import { claudeAgent, claudeCodeHarness, codexAgent, codexHarness, detectBinary, geminiAgent, grokAgent, npxOrHeadless } from '@alchemist-coder/harness';
+import { claudeAgent, claudeCodeHarness, codexAgent, codexHarness, detectBinary, geminiAgent, grokAgent, kimiAgent, npxOrHeadless } from '@alchemist-coder/harness';
 import { lmStudioProvider, ollamaProvider } from '@alchemist-coder/providers-local';
 import type { IndexProgress } from '@alchemist-coder/core';
 import { Channels, isLocale, matchLocale, type AppInfo, type Locale, type Mode } from '../shared/api';
@@ -320,6 +320,7 @@ void app.whenReady().then(async () => {
   registry.registerHarness(npxOrHeadless(codexAgent(), codexHarness(), hasNpx));
   registry.registerHarness(geminiAgent());
   registry.registerHarness(grokAgent());
+  registry.registerHarness(kimiAgent());
   registry.registerProvider(ollamaProvider());
   registry.registerProvider(lmStudioProvider());
   const personal = own?.providers?.() ?? [];

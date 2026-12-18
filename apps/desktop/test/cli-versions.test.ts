@@ -30,6 +30,9 @@ describe('CLI versions', () => {
     expect(updateCommand('codex', '/Users/me/.codex/packages/standalone/releases/0.150.1/bin/codex')).toBe('codex update');
     expect(updateCommand('codex', 'C:\\Users\\me\\AppData\\Roaming\\npm\\node_modules\\@openai\\codex\\bin\\codex.js')).toBe('npm install -g @openai/codex@latest');
     expect(updateCommand('kimi', '/Users/me/.local/share/uv/tools/kimi-cli/bin/kimi')).toBe('uv tool upgrade kimi-cli');
+    expect(updateCommand('kimi', '/Users/me/.local/share/pipx/venvs/kimi-cli/bin/kimi')).toBe('pipx upgrade kimi-cli');
+    expect(updateCommand('kimi', '/usr/local/lib/node_modules/@moonshot-ai/kimi-code/bin/kimi.js')).toBe('npm install -g @moonshot-ai/kimi-code@latest');
+    expect(updateCommand('kimi', '/Users/me/.kimi-code/bin/kimi')).toBe('kimi upgrade');
     expect(updateCommand('kimi', '/somewhere/else/kimi')).toBeNull();
   });
 

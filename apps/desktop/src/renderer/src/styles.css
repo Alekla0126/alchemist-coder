@@ -2551,6 +2551,14 @@ select.mk-chip { appearance: none; padding-right: 12px; }
 .browser-bar .icon-btn { width: 26px; height: 26px; border-radius: 6px; color: var(--fg-2); font-size: 16px; display: grid; place-items: center; }
 .browser-bar .icon-btn:disabled { opacity: 0.35; }
 .browser-bar .icon-btn:not(:disabled):hover { background: var(--bg-hl); color: var(--fg); }
+.browser-external { display: flex; align-items: center; flex: none; gap: 6px; min-width: 0; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+.browser-external label { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--fg-2); }
+.browser-external select { min-width: 0; max-width: 130px; height: 26px; padding: 0 4px; border: 1px solid var(--line-2); border-radius: 6px; color: var(--fg); background: var(--bg-card); font: inherit; }
+.browser-external .icon-btn { width: 26px; height: 26px; flex: none; border-radius: 6px; color: var(--fg-2); display: grid; place-items: center; }
+.browser-external .icon-btn:disabled { opacity: 0.35; }
+.browser-external .icon-btn:not(:disabled):hover { background: var(--bg-hl); color: var(--fg); }
+.browser-chatgpt { flex: none; height: 26px; padding: 0 7px; border-radius: 6px; color: var(--fg-2); font-size: 12px; }
+.browser-chatgpt:hover { background: var(--bg-hl); color: var(--fg); }
 .browser-address { flex: 1; min-width: 0; height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--line-2); background: var(--bg-card); color: var(--fg); font-size: 12.5px; }
 .browser-address:focus { outline: none; border-color: var(--accent); }
 .browser-status { display: flex; align-items: center; gap: 10px; height: 28px; flex: none; padding: 0 8px 0 12px; min-width: 0; font-size: 12px; color: var(--fg-3); border-bottom: 1px solid var(--line); }

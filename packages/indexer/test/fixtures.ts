@@ -109,6 +109,16 @@ export function buildFixtures() {
   const live = new Date('2026-09-01T10:20:00.000Z');
   utimesSync(join(subDir, 'agent-ccc.jsonl'), live, live);
 
-  // Empty on purpose: tests never read the machine's real Gemini or Grok history.
-  return { root, claudeRoot, codexRoot, geminiRoot: join(root, 'gemini-tmp'), grokRoot: join(root, 'grok-sessions'), dbPath: join(root, 'index.db'), liveNow: live.getTime() + 5_000 };
+  // Empty on purpose: tests never read the machine's real Gemini, Grok or Kimi history.
+  return {
+    root,
+    claudeRoot,
+    codexRoot,
+    geminiRoot: join(root, 'gemini-tmp'),
+    grokRoot: join(root, 'grok-sessions'),
+    kimiRoot: join(root, 'kimi-sessions'),
+    kimiLegacyRoot: join(root, 'kimi-legacy-sessions'),
+    dbPath: join(root, 'index.db'),
+    liveNow: live.getTime() + 5_000,
+  };
 }

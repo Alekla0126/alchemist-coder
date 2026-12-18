@@ -24,7 +24,19 @@ mkdirSync(join(grokSessions, '%2Ftmp%2Fapp', 'g-1'), { recursive: true });
 writeFileSync(join(grokSessions, '%2Ftmp%2Fapp', 'g-1', 'updates.jsonl'), '{}\n');
 writeFileSync(join(grokSessions, '%2Ftmp%2Fapp', 'g-1', 'summary.json'), '{}');
 writeFileSync(join(grokSessions, 'session_search.sqlite'), ''); // Grok's own index: skipped
-const sources = () => ({ claudeRoot: join(claudeHome, 'projects'), codexRoot: codexHome, geminiRoot: geminiTmp, grokRoot: grokSessions });
+const kimiSessions = join(root, 'kimi-sessions');
+const kimiDir = join(kimiSessions, 'wd_app_hash', 'session_kimi-1');
+mkdirSync(join(kimiDir, 'agents', 'main'), { recursive: true });
+mkdirSync(join(kimiDir, 'logs'), { recursive: true });
+writeFileSync(join(kimiDir, 'state.json'), '{"id":"session_kimi-1"}');
+writeFileSync(join(kimiDir, 'agents', 'main', 'wire.jsonl'), '{}\n');
+writeFileSync(join(kimiDir, 'logs', 'kimi-code.log'), 'not a conversation');
+const kimiLegacySessions = join(root, 'kimi-legacy-sessions');
+const legacyDir = join(kimiLegacySessions, 'workspace-hash', 'legacy-1');
+mkdirSync(legacyDir, { recursive: true });
+writeFileSync(join(legacyDir, 'wire.jsonl'), '{}\n');
+writeFileSync(join(legacyDir, 'context.jsonl'), '{}\n');
+const sources = () => ({ claudeRoot: join(claudeHome, 'projects'), codexRoot: codexHome, geminiRoot: geminiTmp, grokRoot: grokSessions, kimiRoot: kimiSessions, kimiLegacyRoot: kimiLegacySessions });
 // Windows can still hold a file of git's for a moment after the tests: retry instead of failing the run.
 afterAll(() => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
 
@@ -45,10 +57,13 @@ describe('BackupService', () => {
     // The first run starts on its own; wait for it to finish.
     for (let i = 0; i < 100 && (updates.length === 0 || updates.at(-1)!.running); i++) await new Promise((r) => setTimeout(r, 50));
     const done = await service.status();
-    expect(done).toMatchObject({ dir: dest, running: false, files: 6, error: null });
+    expect(done).toMatchObject({ dir: dest, running: false, files: 10, error: null });
     expect(existsSync(join(dest, 'gemini', 'app', 'chats', 'session-2026-09-27T10-00-abc.jsonl'))).toBe(true);
     expect(existsSync(join(dest, 'grok', '%2Ftmp%2Fapp', 'g-1', 'summary.json'))).toBe(true);
+    expect(existsSync(join(dest, 'kimi', 'wd_app_hash', 'session_kimi-1', 'agents', 'main', 'wire.jsonl'))).toBe(true);
+    expect(existsSync(join(dest, 'kimi-legacy', 'workspace-hash', 'legacy-1', 'context.jsonl'))).toBe(true);
     expect(existsSync(join(dest, 'gemini', 'app', 'logs'))).toBe(false);
+    expect(existsSync(join(dest, 'kimi', 'wd_app_hash', 'session_kimi-1', 'logs'))).toBe(false);
     expect(done.lastCommit).toMatch(/^[0-9a-f]{40}$/);
     expect(done.lastRun).toBeGreaterThan(Date.now() - 60_000);
     expect(updates.some((u) => u.running)).toBe(true);

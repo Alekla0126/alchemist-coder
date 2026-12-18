@@ -89,7 +89,7 @@ describe('the index of a live conversation', () => {
     const file = join(project, `${ID}.jsonl`);
     const half = records.slice(0, 5).map((r) => JSON.stringify(r)).join('\n') + '\n';
     writeFileSync(file, half);
-    const opts = { claudeRoot, codexRoot: join(root, 'codex'), geminiRoot: join(root, 'gemini'), grokRoot: join(root, 'grok') };
+    const opts = { claudeRoot, codexRoot: join(root, 'codex'), geminiRoot: join(root, 'gemini'), grokRoot: join(root, 'grok'), kimiRoot: join(root, 'kimi'), kimiLegacyRoot: join(root, 'kimi-legacy') };
 
     const live = new Indexer({ ...opts, dbPath: join(root, 'live.db') });
     live.indexAll();

@@ -80,7 +80,7 @@ describe('backup', () => {
   });
 
   it('keeps showing a conversation after Claude Code deletes it', () => {
-    const indexer = new Indexer({ dbPath: fx.dbPath, claudeRoot: fx.claudeRoot, codexRoot: fx.codexRoot, geminiRoot: fx.geminiRoot, grokRoot: fx.grokRoot, backupRoot: backup, now: () => fx.liveNow });
+    const indexer = new Indexer({ dbPath: fx.dbPath, claudeRoot: fx.claudeRoot, codexRoot: fx.codexRoot, geminiRoot: fx.geminiRoot, grokRoot: fx.grokRoot, kimiRoot: fx.kimiRoot, kimiLegacyRoot: fx.kimiLegacyRoot, backupRoot: backup, now: () => fx.liveNow });
     indexer.indexAll();
     const reader = openReader();
     const before = reader.getSession(SESSION)!;
