@@ -46,8 +46,8 @@ describe('chromeCandidates and findChrome', () => {
     expect(list).toContain('/Users/me/Applications/Brave Browser.app/Contents/MacOS/Brave Browser');
   });
   it('uses the program folders on Windows', () => {
-    const list = chromeCandidates('win32', 'C:/Users/me', { ProgramFiles: 'C:/PF' });
-    expect(list).toContain(join('C:/PF', 'Google', 'Chrome', 'Application', 'chrome.exe'));
+    const list = chromeCandidates('win32', 'C:\\Users\\me', { ProgramFiles: 'C:\\PF' });
+    expect(list).toContain('C:\\PF\\Google\\Chrome\\Application\\chrome.exe');
   });
   it('knows the usual Linux paths', () => {
     expect(chromeCandidates('linux', '/home/me', {})).toContain('/usr/bin/google-chrome');

@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, posix, win32 } from 'node:path';
 import { focusScript, formatSnapshot, KEYS, locateScript, normalizeUrl, SNAPSHOT_SCRIPT, type Key, type PageSnapshot } from './browser-page';
 
 /**
@@ -92,10 +92,10 @@ const MAC_APPS = ['Google Chrome', 'Brave Browser', 'Microsoft Edge', 'Chromium'
 
 /** Where a Chromium browser that Google lets you sign in to usually lives, best first. */
 export function chromeCandidates(platform: NodeJS.Platform, home: string, env: Record<string, string | undefined>): string[] {
-  if (platform === 'darwin') return MAC_APPS.flatMap((n) => [`/Applications/${n}.app/Contents/MacOS/${n}`, join(home, 'Applications', `${n}.app`, 'Contents', 'MacOS', n)]);
+  if (platform === 'darwin') return MAC_APPS.flatMap((n) => [`/Applications/${n}.app/Contents/MacOS/${n}`, posix.join(home, 'Applications', `${n}.app`, 'Contents', 'MacOS', n)]);
   if (platform === 'win32') {
     const roots = [env.ProgramFiles, env['ProgramFiles(x86)'], env.LOCALAPPDATA].filter((r): r is string => !!r);
-    return roots.flatMap((r) => [join(r, 'Google', 'Chrome', 'Application', 'chrome.exe'), join(r, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'), join(r, 'Microsoft', 'Edge', 'Application', 'msedge.exe')]);
+    return roots.flatMap((r) => [win32.join(r, 'Google', 'Chrome', 'Application', 'chrome.exe'), win32.join(r, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'), win32.join(r, 'Microsoft', 'Edge', 'Application', 'msedge.exe')]);
   }
   return ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/brave-browser', '/usr/bin/microsoft-edge', '/snap/bin/chromium'];
 }
