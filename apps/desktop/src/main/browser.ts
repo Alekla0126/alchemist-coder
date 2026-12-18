@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { app, session, WebContentsView, type BrowserWindow, type Rectangle, type Session, type WebContents } from 'electron';
 import type { SessionMcpServer } from '@alchemist-coder/core';
 import { BROWSER_MAX_TABS, type BrowserState } from '../shared/api';
-import { clickScript, focusScript, formatSnapshot, KEYS, keyScript, locateScript, normalizeUrl, SNAPSHOT_SCRIPT, type Key, type PageSnapshot } from './browser-page';
+import { clickScript, focusScript, KEYS, keyScript, locateScript, normalizeUrl, SNAPSHOT_SCRIPT, type Key, type PageSnapshot } from './browser-page';
 import {
   acceptLanguages,
   activeAfterClose,
@@ -26,6 +26,7 @@ import {
   type StoredCookie,
 } from './browser-tabs';
 import { CHROMIUM_BROWSERS, installedBrowsers, readChromiumCookies } from './chrome-cookies';
+import { CHROME_TOOLS, GOOGLE_HINT, RealChrome, withSignInNote } from './chrome-real';
 
 export type { BrowserState };
 
@@ -47,7 +48,7 @@ const TOOLS = [
   {
     name: 'browser_open',
     description:
-      "Opens a web address (or searches for words) in your tab of Alchemist Coder's built-in browser for this project (its sign-ins are the project's; other agents have tabs of their own), which the user can watch next to the conversation. With new_tab, in another tab of yours, leaving this one as it is. Then read the page with browser_read, ideally with find.",
+      "Opens a web address (or searches for words) in your tab of Alchemist Coder's built-in browser for this project (its sign-ins are the project's; other agents have tabs of their own), which the user can watch next to the conversation. With new_tab, in another tab of yours, leaving this one as it is. Then read the page with browser_read, ideally with find. For Google sites that need the user's Google account (Play Console, AdMob, Search Console, Google Ads, Gmail), use chrome_open instead: Google refuses to sign in here.",
     inputSchema: {
       type: 'object',
       properties: { url: { type: 'string', description: 'A web address, a domain, or words to search for' }, new_tab: { type: 'boolean', description: 'Open it in a new tab' }, find: { type: 'string', description: 'Only what mentions these words, alternatives separated by | (e.g. "Publish|Send for review"): a few lines instead of the whole page. Numbers stay the same.' } },
@@ -159,6 +160,8 @@ export class BrowserHost {
   /** The other browsers on this Mac whose sign-ins the pane can bring. */
   private readonly importable = installedBrowsers().map(({ id, name }) => ({ id, name }));
   private externalTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The real Chrome for Google sites (chrome-real.ts), started on an agent's first chrome_ tool. */
+  private realChrome: RealChrome | null = null;
 
   constructor(
     private readonly window: () => BrowserWindow | null,
@@ -339,6 +342,7 @@ export class BrowserHost {
     for (const b of this.browsers.values()) for (const tab of b.tabs) tab.view.webContents.close();
     this.browsers.clear();
     this.attachedView = null;
+    this.realChrome?.stop();
   }
 
   /** The browser tools for one run of an agent (`label` names it in the pane) in the project at `project`. */
@@ -357,7 +361,9 @@ export class BrowserHost {
 
   /** A run ended: its token stops working, and its tabs are anyone's to take or close once idle. */
   release(server: SessionMcpServer): void {
-    this.tokens.delete(server.env?.AC_BROWSER_TOKEN ?? '');
+    const token = server.env?.AC_BROWSER_TOKEN ?? '';
+    this.tokens.delete(token);
+    this.realChrome?.release(token);
   }
 
   /** Ties a run's browser tools to the run once it has started, so the pane can name its conversation. */
@@ -646,7 +652,7 @@ export class BrowserHost {
     } catch {
       return reply(400, { text: 'Bad request', isError: true });
     }
-    if (body.method === 'tools/list') return reply(200, { tools: TOOLS });
+    if (body.method === 'tools/list') return reply(200, { tools: [...TOOLS, ...CHROME_TOOLS] });
     if (body.method !== 'tools/call') return reply(400, { text: 'Unknown method', isError: true });
     try {
       reply(200, await this.call(who, String(body.params?.name ?? ''), body.params?.arguments ?? {}));
@@ -667,6 +673,10 @@ export class BrowserHost {
   }
 
   private async call(who: Who, name: string, args: Record<string, unknown>): Promise<Reply> {
+    if (name.startsWith('chrome_')) {
+      this.realChrome ??= new RealChrome(join(app.getPath('userData'), 'google-chrome'));
+      return this.realChrome.call(who.key, name, args);
+    }
     const b = this.browserFor(who.project);
     if (b.userControl) throw new Error('The user is using the browser right now. Wait for them to hand it back, or ask them what they need.');
     this.acting(b, who);
@@ -680,7 +690,7 @@ export class BrowserHost {
         tab.usedAt = Date.now();
         await tab.view.webContents.loadURL(url).catch(() => {});
         this.emit();
-        return { text: formatSnapshot(await this.read(tab), typeof args.find === 'string' ? args.find : '') };
+        return { text: withSignInNote(await this.read(tab), typeof args.find === 'string' ? args.find : '', GOOGLE_HINT) };
       }
       case 'browser_tabs':
         return { text: tabsText(b.tabs.map((t) => ({ id: t.id, title: t.view.webContents.getTitle(), url: t.view.webContents.getURL(), owner: t.owner })), b.active, this.tabOf(b, who)?.id ?? null) };
@@ -710,7 +720,7 @@ export class BrowserHost {
     switch (name) {
       case 'browser_read':
         if (!wc.getURL()) return { text: 'The browser is empty: open a page with browser_open first.' };
-        return { text: formatSnapshot(await this.read(tab), typeof args.find === 'string' ? args.find : '') };
+        return { text: withSignInNote(await this.read(tab), typeof args.find === 'string' ? args.find : '', GOOGLE_HINT) };
       case 'browser_click': {
         const ref = Number(args.ref);
         if (this.onScreen(tab)) {
