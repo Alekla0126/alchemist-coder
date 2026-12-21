@@ -9,7 +9,7 @@ export function registerPreviewScheme() {
 }
 
 /**
- * Serves agent-made HTML, SVG and images from the user's projects (and Arena worktrees) to the
+ * Serves agent-made HTML, SVG and images from the user's projects (and their own worktrees) to the
  * preview pane, with a CSP that blocks the network.
  */
 export class PreviewServer {

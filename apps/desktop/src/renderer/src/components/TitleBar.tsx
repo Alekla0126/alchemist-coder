@@ -9,10 +9,10 @@ import { Icon, type IconName } from './Icon';
 import { openBrowser, toggleBrowser, toggleSidebar, toggleSplitSide, useLayout, useViewport } from '../layout';
 import { openMenu } from '../ui';
 
-const MODES: Mode[] = ['agents', 'arena', 'code', 'split', 'terminal', 'history', 'bots', 'marketing', 'board'];
+const MODES: Mode[] = ['agents', 'code', 'split', 'terminal', 'history', 'bots', 'marketing', 'board'];
 /** Modes with a sidebar the title bar button can fold. */
-export const WITH_SIDEBAR = new Set<Mode>(['agents', 'arena', 'code', 'split', 'terminal', 'bots']);
-export const MODE_ICON: Record<Mode, IconName> = { agents: 'agents', arena: 'arena', code: 'code', split: 'split', terminal: 'terminal', history: 'history', bots: 'bots', marketing: 'marketing', board: 'board' };
+export const WITH_SIDEBAR = new Set<Mode>(['agents', 'code', 'split', 'terminal', 'bots']);
+export const MODE_ICON: Record<Mode, IconName> = { agents: 'agents', code: 'code', split: 'split', terminal: 'terminal', history: 'history', bots: 'bots', marketing: 'marketing', board: 'board' };
 const shortcut = (m: Mode) => keys(`⌘${MODES.indexOf(m) + 1}`);
 const FITS = ['full', 'active', 'icons'] as const;
 /** The project name keeps at least this much next to the modes. */
@@ -94,8 +94,6 @@ function placeName(place: Place, s: ReturnType<typeof useStore.getState>, t: Ret
       const team = s.botTeams.find((x) => x.id === place.teamId);
       return team?.title || team?.goal.split('\n')[0] || t('mode.bots');
     }
-    case 'arena':
-      return s.tasks[place.taskId]?.title ?? t('mode.arena');
     case 'marketing':
       return t('mode.marketing');
     case 'automation':
@@ -123,7 +121,7 @@ export function TitleBar() {
   });
   /**
    * Right to what waits for you, in the tab where you answer it (needs-you.ts): its conversation on
-   * the main agent's tab, the Arena task, the bot, Marketing… With several, the next one you aren't on.
+   * the main agent's tab, the bot, Marketing… With several, the next one you aren't on.
    */
   const goToWaiting = async () => {
     const s = useStore.getState();
@@ -151,10 +149,6 @@ export function TitleBar() {
       case 'automation':
         show('bots');
         useStore.setState({ activeAutomationId: place.automationId, activeTeamId: null, activeMemberId: null, activeBotId: null });
-        return;
-      case 'arena':
-        show('arena');
-        s.setActiveTask(place.taskId);
         return;
       case 'marketing':
         show('marketing');

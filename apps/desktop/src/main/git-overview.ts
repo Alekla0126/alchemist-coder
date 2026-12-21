@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
-import { git, repoRoot } from '@alchemist-coder/arena';
+import { git, repoRoot } from './git';
 import type { GitBranchInfo, GitCommitInfo, GitOverview } from '../shared/api';
 
 /** Coding agents sign their commits with a co-author line (or commit under their own name). */

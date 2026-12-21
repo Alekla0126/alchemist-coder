@@ -3,14 +3,13 @@ import type { Mode } from '@shared/api';
 /**
  * Where each thing that needs you is shown, so the title bar's «Needs you» takes you right there:
  * the conversation (on its main agent's tab, where the approval card is), a new conversation's
- * composer, a bot's assignment, an Arena task, Marketing, a plan to review or an automation's
- * question. With several waiting, it goes to the next one you aren't already looking at.
+ * composer, a bot's assignment, Marketing, a plan to review or an automation's question. With
+ * several waiting, it goes to the next one you aren't already looking at.
  */
 export type Place =
   | { kind: 'session'; key: string; sessionId: string }
   | { kind: 'compose'; key: string; projectId: number }
   | { kind: 'bot'; key: string; teamId: string; botId: string }
-  | { kind: 'arena'; key: string; taskId: string }
   | { kind: 'marketing'; key: string }
   | { kind: 'plan'; key: string; teamId: string; botId: string | null }
   | { kind: 'automation'; key: string; automationId: string };
@@ -21,14 +20,12 @@ export interface NeedsYouState {
   runByTarget: Record<string, string>;
   projects: Array<{ id: number; cwd: string }>;
   botTeams: Array<{ id: string; plan?: { status: string } | null; bots: Array<{ id: string; runId: string | null }> }>;
-  tasks: Record<string, { id: string; planner: { runId: string | null } | null; contestants: Array<{ runId: string | null }> }>;
   automations: Array<{ automation: { id: string }; runs: Array<{ asks: unknown[] }> }>;
   settings: { mode: Mode };
   selection: { sessionId: string; agentId: string } | null;
   composeProjectId: number | null;
   activeTeamId: string | null;
   activeBotId: string | null;
-  activeTaskId: string | null;
   activeAutomationId: string | null;
 }
 
@@ -40,11 +37,6 @@ export function waitingPlaces(s: NeedsYouState): Place[] {
     const team = s.botTeams.find((t) => t.bots.some((b) => b.runId === run.runId));
     if (team) {
       places.push({ kind: 'bot', key: `run:${run.runId}`, teamId: team.id, botId: team.bots.find((b) => b.runId === run.runId)!.id });
-      continue;
-    }
-    const task = Object.values(s.tasks).find((t) => t.planner?.runId === run.runId || t.contestants.some((c) => c.runId === run.runId));
-    if (task) {
-      places.push({ kind: 'arena', key: `run:${run.runId}`, taskId: task.id });
       continue;
     }
     if (run.target.startsWith('s:')) places.push({ kind: 'session', key: `run:${run.runId}`, sessionId: run.target.slice(2) });
@@ -78,8 +70,6 @@ export function isShown(place: Place, s: NeedsYouState): boolean {
       return mode === 'agents' && !s.selection && s.composeProjectId === place.projectId;
     case 'bot':
       return mode === 'bots' && s.activeTeamId === place.teamId && s.activeBotId === place.botId;
-    case 'arena':
-      return mode === 'arena' && s.activeTaskId === place.taskId;
     case 'marketing':
       return mode === 'marketing';
     case 'plan':

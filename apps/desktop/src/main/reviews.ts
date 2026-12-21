@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { chmodSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
-import { copyEntry, entryInTree, fileInTree, replaceInTree, repoRoot, snapshotTree, treeChanges } from '@alchemist-coder/arena';
+import { repoRoot } from './git';
+import { copyEntry, entryInTree, fileInTree, replaceInTree, snapshotTree, treeChanges } from './snapshot';
 import type { AgentReview, ReviewFile, ReviewFileContent, RunnerEventMessage } from '../shared/api';
 
 interface ReviewRecord {

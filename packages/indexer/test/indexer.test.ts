@@ -142,7 +142,7 @@ describe('search', () => {
 });
 
 describe('projectCwd', () => {
-  it('files Arena worktree sessions under their project', () => {
+  it('files sessions from an agent\'s own worktree under their project', () => {
     expect(projectCwd('/Users/me/app/.alchemist/worktrees/add-dark-mode-x1/1-claude-code')).toBe('/Users/me/app');
     expect(projectCwd('/Users/me/app/.alchemist/worktrees/t/2-codex/src')).toBe('/Users/me/app');
     expect(projectCwd('C:\\code\\app\\.alchemist\\worktrees\\t\\a')).toBe('C:\\code\\app');

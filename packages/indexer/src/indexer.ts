@@ -12,11 +12,11 @@ import type { FileSummary } from './summary.ts';
 /** A transcript file still being written within this window counts as live. */
 export const RECENT_MS = 90_000;
 
-const ARENA_WORKTREE = /[\\/]\.alchemist[\\/]worktrees[\\/].*$/;
+const OWN_WORKTREE = /[\\/]\.alchemist[\\/]worktrees[\\/].*$/;
 
-/** Arena agents work in `<project>/.alchemist/worktrees/<task>/<agent>`; their sessions belong to `<project>`. */
+/** An agent with its own copy of the project works in `<project>/.alchemist/worktrees/<id>/<agent>`; its sessions belong to `<project>`. */
 export function projectCwd(cwd: string): string {
-  return cwd.replace(ARENA_WORKTREE, '') || cwd;
+  return cwd.replace(OWN_WORKTREE, '') || cwd;
 }
 
 export interface IndexerOptions {

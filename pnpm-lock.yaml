@@ -30,9 +30,6 @@ importers:
       '@alchemist-coder/archive':
         specifier: workspace:*
         version: link:../../packages/archive
-      '@alchemist-coder/arena':
-        specifier: workspace:*
-        version: link:../../packages/arena
       '@alchemist-coder/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -112,8 +109,6 @@ importers:
       '@alchemist-coder/indexer':
         specifier: workspace:*
         version: link:../indexer
-
-  packages/arena: {}
 
   packages/core: {}
 

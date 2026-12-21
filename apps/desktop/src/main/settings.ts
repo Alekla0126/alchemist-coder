@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { isLocale, type Mode, type Settings } from '../shared/api';
 
-const MODES: Mode[] = ['agents', 'arena', 'code', 'split', 'terminal', 'history'];
+const MODES: Mode[] = ['agents', 'code', 'split', 'terminal', 'history'];
 
 export const defaultSettings = (): Settings => ({ locale: null, theme: 'alchemist-dark', openProjectIds: [], activeProjectId: null, mode: 'agents', backupDir: null, backupAuto: true, autopilot: false });
 

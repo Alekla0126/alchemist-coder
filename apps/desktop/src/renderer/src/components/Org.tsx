@@ -557,7 +557,7 @@ function NavigationSection({ section, title, count, action, children }: { sectio
   const requested = useViewport((v) => v.orgSection);
   useEffect(() => { if (requested === section) setExpanded(true); }, [requested, section]);
   return <section className={`org-nav-section ${expanded ? 'expanded' : ''}`} aria-labelledby={`org-nav-${section}`}>
-    <div className="sec arena-sec">
+    <div className="sec sec-flex">
       <button id={`org-nav-${section}`} className="org-section-toggle" aria-expanded={expanded} aria-controls={`org-nav-${section}-list`} onClick={() => setExpanded(!expanded)}>
         <Icon name={expanded ? 'chevronDown' : 'chevronRight'} size={12} /><span>{title}</span><small>{count}</small>
       </button>
@@ -571,9 +571,9 @@ function NavigationSection({ section, title, count, action, children }: { sectio
 export function OrgNavigationRail() {
   const t = useT();
   return <nav className="org-navigation-rail" aria-label={t('org.navigation')}>
-    {(['agents', 'tasks', 'assignments'] as const).map((section) => <button key={section} onClick={() => openOrgNavigation(section)} aria-controls={`org-nav-${section}-list`} aria-label={t('org.navigation.open', { section: t(section === 'agents' ? 'org.agents' : section === 'tasks' ? 'arena.tasks' : 'bots.teams') })}>
+    {(['agents', 'tasks', 'assignments'] as const).map((section) => <button key={section} onClick={() => openOrgNavigation(section)} aria-controls={`org-nav-${section}-list`} aria-label={t('org.navigation.open', { section: t(section === 'agents' ? 'org.agents' : section === 'tasks' ? 'org.tasksLabel' : 'bots.teams') })}>
       <Icon name={section === 'agents' ? 'agents' : section === 'tasks' ? 'board' : 'bots'} size={18} />
-      <span>{t(section === 'agents' ? 'org.agents' : section === 'tasks' ? 'arena.tasks' : 'bots.teams')}</span>
+      <span>{t(section === 'agents' ? 'org.agents' : section === 'tasks' ? 'org.tasksLabel' : 'bots.teams')}</span>
     </button>)}
   </nav>;
 }
@@ -730,8 +730,8 @@ export function OrgSidebar() {
         ))}
       </div>
       </NavigationSection>
-      <NavigationSection section="tasks" title={t('arena.tasks')} count={tasks.length}>
-        <div className="tree org-task-list" role="list" aria-label={t('arena.tasks')}>
+      <NavigationSection section="tasks" title={t('org.tasksLabel')} count={tasks.length}>
+        <div className="tree org-task-list" role="list" aria-label={t('org.tasksLabel')}>
           {!tasks.length && <p className="empty">{t('org.navigation.noTasks')}</p>}
           {tasks.map(({ team, bot }) => <div key={`${team.id}/${bot.id}`} role="listitem">
             <button className={`org-task-row ${activeTeamId === team.id && activeBotId === bot.id ? 'sel' : ''}`} data-row aria-current={activeTeamId === team.id && activeBotId === bot.id} onClick={() => openAssignment(team, bot.id)} onKeyDown={(e) => rowKeys(e, () => openAssignment(team, bot.id))} title={`${bot.task}\n${bot.name} · ${team.title || team.goal}`}>

@@ -18,14 +18,13 @@ interface Command {
 
 const MODES: Array<[Mode, string]> = [
   ['agents', '⌘1'],
-  ['arena', '⌘2'],
-  ['code', '⌘3'],
-  ['split', '⌘4'],
-  ['terminal', '⌘5'],
-  ['history', '⌘6'],
-  ['bots', '⌘7'],
-  ['marketing', '⌘8'],
-  ['board', '⌘9'],
+  ['code', '⌘2'],
+  ['split', '⌘3'],
+  ['terminal', '⌘4'],
+  ['history', '⌘5'],
+  ['bots', '⌘6'],
+  ['marketing', '⌘7'],
+  ['board', '⌘8'],
 ];
 
 /** Accent-insensitive "every word appears" match. */

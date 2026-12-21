@@ -4,7 +4,7 @@ import { defineConfig, externalizeDepsPlugin } from 'electron-vite';
 import react from '@vitejs/plugin-react';
 
 // Workspace packages ship TypeScript source, so they are bundled rather than externalized.
-const workspace = ['@alchemist-coder/core', '@alchemist-coder/indexer', '@alchemist-coder/harness', '@alchemist-coder/providers-local', '@alchemist-coder/arena', '@alchemist-coder/extensions', '@alchemist-coder/archive', '@alchemist-coder/themes'];
+const workspace = ['@alchemist-coder/core', '@alchemist-coder/indexer', '@alchemist-coder/harness', '@alchemist-coder/providers-local', '@alchemist-coder/extensions', '@alchemist-coder/archive', '@alchemist-coder/themes'];
 
 // monaco-vim imports Monaco by its old file paths, which today's package no longer exports: they're
 // pointed at the same files the app loads, so there's one Monaco.

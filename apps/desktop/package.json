@@ -26,7 +26,6 @@
   },
   "devDependencies": {
     "@alchemist-coder/archive": "workspace:*",
-    "@alchemist-coder/arena": "workspace:*",
     "@alchemist-coder/core": "workspace:*",
     "@alchemist-coder/extensions": "workspace:*",
     "@alchemist-coder/harness": "workspace:*",

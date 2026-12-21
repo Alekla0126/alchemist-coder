@@ -3,7 +3,7 @@ import type { MainWords } from '.';
 export const ru: MainWords = {
   menu: {
     settings: 'Настройки…', file: 'Файл', newConversation: 'Новый чат', newProject: 'Новый проект…', openFolder: 'Открыть папку…', newTerminal: 'Новый терминал', openProject: 'Открыть проект…', closeTab: 'Закрыть вкладку',
-    view: 'Вид', agents: 'Агенты', arena: 'Арена', code: 'Код', split: 'Разделённый', terminal: 'Терминал', history: 'История', bots: 'Организация', marketing: 'Маркетинг', board: 'Доска', autopilot: 'Автопилот', sidebar: 'Показать или скрыть боковую панель', agentPanel: 'Показать или скрыть панель агента',
+    view: 'Вид', agents: 'Агенты', code: 'Код', split: 'Разделённый', terminal: 'Терминал', history: 'История', bots: 'Организация', marketing: 'Маркетинг', board: 'Доска', autopilot: 'Автопилот', sidebar: 'Показать или скрыть боковую панель', agentPanel: 'Показать или скрыть панель агента',
     palette: 'Палитра команд…', search: 'Поиск по чатам', welcome: 'Добро пожаловать…', website: 'Сайт Alchemist Coder', issue: 'Сообщить о проблеме', star: 'Поставить звезду на GitHub',
   },
   autopilot: {

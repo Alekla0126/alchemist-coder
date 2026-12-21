@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
-import { git } from './git.ts';
+import { git } from './git';
 
 /**
  * Snapshots of a working tree as git trees, for reviewing what an agent changed. They go through
@@ -19,7 +19,7 @@ export interface TreeChange {
 
 /** Git's name for a file that doesn't exist, on either side of a change. */
 const ZERO = /^0+$/;
-/** Arena worktrees are other checkouts: never part of a project's snapshot. */
+/** Agent worktrees are other checkouts: never part of a project's snapshot. */
 const PATHSPEC = ['--', '.', ':(exclude).alchemist'];
 
 /**

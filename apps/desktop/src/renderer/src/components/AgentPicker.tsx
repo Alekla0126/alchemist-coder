@@ -69,9 +69,9 @@ export function AgentPicker({ value, onChange, onRemove }: { value: AgentChoice;
         ))}
         {!provider?.models.length && <option value="">{t('run.noModels')}</option>}
       </select>
-      {needsKey && <span className="picker-warn">🔒 {t('arena.needsKey')}</span>}
+      {needsKey && <span className="picker-warn">🔒 {t('picker.needsKey')}</span>}
       {onRemove && (
-        <button className="icon-btn" onClick={onRemove} title={t('arena.removeAgent')}>
+        <button className="icon-btn" onClick={onRemove} title={t('picker.removeAgent')}>
           ×
         </button>
       )}

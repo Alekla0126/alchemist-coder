@@ -1,7 +1,6 @@
 import { whileVisible } from './ui';
 import { lazy, Suspense, useEffect, useRef } from 'react';
 import { AgentPanel } from './components/AgentPanel';
-import { ArenaList, ArenaView } from './components/Arena';
 import { OrgNavigationRail, OrgSidebar, OrgView } from './components/Org';
 import { MarketingView } from './components/Marketing';
 import { HistoryView } from './components/HistoryView';
@@ -162,7 +161,7 @@ export function App() {
 
   useEffect(() => {
     if (!info?.capture || !ready || !indexReady) return;
-    if ((info.capture.select || info.capture.compose || info.capture.project || info.capture.openFile || info.capture.settings || info.capture.arena || info.capture.themeSearch || info.capture.usage || info.capture.team || info.capture.orgGoal || info.capture.automationRun || info.capture.automationPrompt || info.capture.mode === 'marketing' || info.capture.mode === 'board' || info.capture.botsView === 'live' || info.capture.botsView === 'office' || (info.capture.browser && info.capture.browser !== '1') || info.capture.drag) && !captureReady) return;
+    if ((info.capture.select || info.capture.compose || info.capture.project || info.capture.openFile || info.capture.settings || info.capture.themeSearch || info.capture.usage || info.capture.team || info.capture.orgGoal || info.capture.automationRun || info.capture.automationPrompt || info.capture.mode === 'marketing' || info.capture.mode === 'board' || info.capture.botsView === 'live' || info.capture.botsView === 'office' || (info.capture.browser && info.capture.browser !== '1') || info.capture.drag) && !captureReady) return;
     window.alchemist.rendered();
   }, [info, ready, indexReady, captureReady]);
 
@@ -195,16 +194,6 @@ export function App() {
             <main className="center center-bots">
               <PanelBoundary label="Organization">
                 <OrgView />
-              </PanelBoundary>
-            </main>
-          </>
-        ) : mode === 'arena' ? (
-          <>
-            <ArenaList />
-            {!sideHidden && <Resizer panel="side" edge="left" />}
-            <main className="center center-arena">
-              <PanelBoundary label="Arena">
-                <ArenaView />
               </PanelBoundary>
             </main>
           </>

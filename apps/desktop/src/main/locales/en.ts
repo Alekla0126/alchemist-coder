@@ -5,7 +5,7 @@
 export const en = {
   menu: {
     settings: 'Settings…', file: 'File', newConversation: 'New Conversation', newProject: 'New Project…', openFolder: 'Open Folder…', newTerminal: 'New Terminal', openProject: 'Open Project…', closeTab: 'Close Tab',
-    view: 'View', agents: 'Agents', arena: 'Arena', code: 'Code', split: 'Split', terminal: 'Terminal', history: 'History', bots: 'Organization', marketing: 'Marketing', board: 'Board', autopilot: 'Autopilot', sidebar: 'Toggle Sidebar', agentPanel: 'Toggle Agent Panel',
+    view: 'View', agents: 'Agents', code: 'Code', split: 'Split', terminal: 'Terminal', history: 'History', bots: 'Organization', marketing: 'Marketing', board: 'Board', autopilot: 'Autopilot', sidebar: 'Toggle Sidebar', agentPanel: 'Toggle Agent Panel',
     palette: 'Command Palette…', search: 'Search Conversations', welcome: 'Welcome…', website: 'Alchemist Coder Website', issue: 'Report an Issue', star: 'Star Alchemist Coder on GitHub',
   },
   autopilot: {
