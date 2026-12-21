@@ -11,6 +11,9 @@ const subscribe = <T>(channel: string, listener: (payload: T) => void) => {
 };
 
 const api: AlchemistApi = {
+  remoteOrganization: () => ipcRenderer.invoke(Channels.remoteOrganization),
+  connectRemoteOrganization: (origin, token) => ipcRenderer.invoke(Channels.connectRemoteOrganization, origin, token),
+  disconnectRemoteOrganization: () => ipcRenderer.invoke(Channels.disconnectRemoteOrganization),
   info: () => ipcRenderer.invoke(Channels.info),
   getSettings: () => ipcRenderer.invoke(Channels.getSettings),
   setSettings: (patch) => ipcRenderer.invoke(Channels.setSettings, patch),

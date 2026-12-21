@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Organización · Alchemist Coder Web</title>
+  <link rel="stylesheet" href="/organization.css">
+  <script type="module" src="/organization.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand"><span class="mark" aria-hidden="true"></span><span id="brand">Alchemist Coder</span></div>
+    <p id="connection" class="connection" role="status">Conectando al servidor</p>
+    <button id="logout" class="quiet" type="button" hidden>Cerrar sesión</button>
+  </header>
+  <main>
+    <section id="signin" class="signin" hidden>
+      <h1>Entra a tu organización</h1>
+      <form id="login">
+        <label for="token">Clave de la consola</label>
+        <input id="token" name="token" type="password" required autocomplete="current-password">
+        <button type="submit">Entrar</button>
+      </form>
+    </section>
+    <section id="board" hidden>
+      <div class="page-title">
+        <div><h1>Organización</h1><p>Consulta las comprobaciones que ejecuta el servidor.</p></div>
+        <div class="page-actions">
+          <label for="team">Equipo</label>
+          <select id="team"></select>
+          <button id="start" type="button">Iniciar comprobación</button>
+        </div>
+      </div>
+      <div class="workspace">
+        <section class="team" aria-labelledby="team-title">
+          <div class="team-title"><h2 id="team-title">Calidad</h2><span id="run-count"></span></div>
+          <p id="empty">Todavía no hay ejecuciones.</p>
+          <ul id="runs" aria-label="Ejecuciones"></ul>
+        </section>
+        <section class="detail" aria-labelledby="detail-title">
+          <h2 id="detail-title">Avance y resultado</h2>
+          <div id="detail-content"><p>Selecciona una ejecución para ver sus pasos.</p></div>
+        </section>
+      </div>
+    </section>
+    <p id="error" class="error" role="alert" hidden></p>
+  </main>
+</body>
+</html>

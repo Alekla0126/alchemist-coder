@@ -1042,6 +1042,9 @@ export interface GitOverview {
 }
 
 export interface AlchemistApi {
+  remoteOrganization(): Promise<import('./remote-organization').RemoteOrganizationState>;
+  connectRemoteOrganization(origin: string, token: string): Promise<{ stored: boolean }>;
+  disconnectRemoteOrganization(): Promise<void>;
   info(): Promise<AppInfo>;
   getSettings(): Promise<Settings>;
   setSettings(patch: Partial<Settings>): Promise<Settings>;
@@ -1317,6 +1320,9 @@ export interface Attention {
 }
 
 export const Channels = {
+  remoteOrganization: 'organization:remote-state',
+  connectRemoteOrganization: 'organization:remote-connect',
+  disconnectRemoteOrganization: 'organization:remote-disconnect',
   info: 'app:info',
   getSettings: 'settings:get',
   setSettings: 'settings:set',

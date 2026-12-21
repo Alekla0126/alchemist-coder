@@ -28,6 +28,7 @@ import { closeDrawer, openOrgNavigation, toggleSidebar, useViewport, type OrgSec
 import { organizationTasks } from '../org-navigation';
 import { botState } from '../org-model';
 import { openMember } from '../actions/org';
+import { RemoteOrganizationPanel } from './RemoteOrganization';
 
 type T = ReturnType<typeof useT>;
 const MODES: PermissionMode[] = ['default', 'acceptEdits', 'plan', 'bypassPermissions'];
@@ -1005,8 +1006,9 @@ function ChartFocus({ teams, focus }: { teams: BotTeam[]; focus: BotTeam | undef
  * Nothing selected: the organization at work. One box to write what you need (the coordinator hands it
  * out), what needs you, and the chart of who does what.
  */
-function OrgHome() {
+function OrgHome({ onServerOrganization }: { onServerOrganization: () => void }) {
   const t = useT();
+  const spanish = useStore((s) => s.locale === 'es');
   const configs = useStore((s) => s.botConfigs);
   const org = useStore((s) => s.orgSettings);
   const orgProject = useStore((s) => s.orgProject);
@@ -1033,7 +1035,17 @@ function OrgHome() {
     localStorage.setItem(ORG_LIVE_KEY, to === 'live' ? '1' : '0');
     localStorage.setItem(ORG_MAP_KEY, to === 'map' ? '1' : '0');
   };
-  const views = <div className="org-view-nav"><ViewSwitch shown={office ? 'office' : shown} onView={view} /><button className="btn-ghost small org-config-entry" aria-label={t('org.config.title')} onClick={() => openOrgSettings()}><Icon name="settings" size={14} />{t('org.config.short')}</button></div>;
+  const views = (
+    <div className="org-view-nav">
+      <ViewSwitch shown={office ? 'office' : shown} onView={view} />
+      <button className="btn-ghost small" data-testid="organization-server" onClick={onServerOrganization}>
+        {spanish ? 'Organización del servidor' : 'Server organization'}
+      </button>
+      <button className="btn-ghost small org-config-entry" aria-label={t('org.config.title')} onClick={() => openOrgSettings()}>
+        <Icon name="settings" size={14} />{t('org.config.short')}
+      </button>
+    </div>
+  );
   // What needs you, from the office: the chart for now (your saved view stays the office), scrolled to
   // the inbox once it's drawn.
   const toInbox = useRef(false);
@@ -1476,6 +1488,7 @@ function OrganizationSettings() {
 }
 
 export function OrgView() {
+  const [remote, setRemote] = useState(false);
   const team = useStore((s) => s.botTeams.find((x) => x.id === s.activeTeamId));
   const member = useStore((s) => s.botConfigs.find((c) => c.id === s.activeMemberId));
   const automation = useStore((s) => s.automations.find((x) => x.automation.id === s.activeAutomationId));
@@ -1485,7 +1498,7 @@ export function OrgView() {
   const adding = useStore((s) => s.botConfigDialog);
   return (
     <>
-      {configuration && !team && !member && !automation ? <OrganizationSettings /> : team ? <TeamView team={team} /> : member ? <MemberPanel key={member.id} member={member} /> : automation ? <AutomationView state={automation} /> : <OrgHome />}
+      {configuration && !team && !member && !automation ? <OrganizationSettings /> : team ? <TeamView team={team} /> : member ? <MemberPanel key={member.id} member={member} /> : automation ? <AutomationView state={automation} /> : remote ? <RemoteOrganizationPanel onBack={() => setRemote(false)} /> : <OrgHome onServerOrganization={() => setRemote(true)} />}
       {newAutomation && <NewAutomationDialog />}
       {adding && <AddAgentDialog leadId={typeof adding === 'object' ? adding.leadId : null} onClose={() => useStore.setState({ botConfigDialog: false })} />}
     </>
