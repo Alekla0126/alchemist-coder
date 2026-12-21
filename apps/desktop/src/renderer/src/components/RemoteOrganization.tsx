@@ -92,9 +92,9 @@ export function RemoteOrganizationPanel({ onBack }: { onBack: () => void }) {
           {snapshot?.runs.length ? (
             <div className="org-remote-workspace">
               <div className="org-remote-list">
-                <h3>{snapshot.workflow.team}</h3>
+                <h3>{snapshot.workflows.map((item) => item.team).join(' · ')}</h3>
                 {snapshot.runs.map((item) => <button key={item.id} className="btn-ghost" aria-pressed={run?.id === item.id} onClick={() => select(item.id)}>
-                  <span>{item.title}</span><small>{copy.status[item.status]}</small>
+                  <span>{item.title}</span><small>{item.team} · {copy.status[item.status]}</small>
                 </button>)}
               </div>
               {run && <div className="org-remote-receipt" data-testid="remote-run" data-run-id={run.id} data-run-status={run.status}>

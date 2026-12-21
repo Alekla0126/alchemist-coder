@@ -1,6 +1,6 @@
 # Alchemist Coder Web
 
-Vista previa de código abierto bajo AGPL-3.0. Desde la web puedes iniciar y cancelar una comprobación de Calidad. Organización muestra el estado, los pasos y el resultado. El servidor ejecuta la comprobación y guarda su historial. Puedes cerrar el navegador y el IDE mientras el servidor sigue trabajando.
+Vista previa de código abierto bajo AGPL-3.0. Desde la web puedes iniciar y cancelar una comprobación por cada equipo (Calidad, Desarrollo, Ventas, Finanzas y Marketing). Organización muestra el estado, los pasos y el resultado. El servidor ejecuta la comprobación y guarda su historial. Puedes cerrar el navegador y el IDE mientras el servidor sigue trabajando.
 
 ## Arrancar en un VPS
 
@@ -45,4 +45,4 @@ Para abrir la consola localmente sin Docker, define las claves distintas en el e
 
 El flujo **Web MVP** abre la consola con Chromium y el IDE Community con Electron en una VM Linux de GitHub Actions. Inicia una ejecución desde la web, cierra el proceso de escritorio, verifica que el servidor sigue trabajando y vuelve a abrir el mismo perfil del IDE. El artefacto `web-ide-evidence` contiene el recibo y capturas de ambos clientes.
 
-La tarea incluida comprueba el entorno Node, los archivos de la consola y el diario persistente. El MVP ofrece un equipo, una ejecución activa y las 30 ejecuciones más recientes en pantalla. El IDE consulta el mismo registro que la web y usa una clave de solo lectura.
+La comprobación de Calidad verifica el entorno Node, los archivos de la consola y el diario persistente. Desarrollo revisa el estado del repositorio en modo lectura; Ventas verifica la integridad del archivo de estado de la organización; Finanzas todavía no tiene un conector de datos de la empresa, así que reporta "Sin dato"; Marketing pide al CLI de `claude` una recomendación concreta. El MVP ofrece cada equipo con su propia ejecución activa y las 30 ejecuciones más recientes (de todos los equipos) en pantalla. El IDE consulta el mismo registro que la web y usa una clave de solo lectura.

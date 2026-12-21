@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { resolve } from 'node:path';
-import { OrganizationRunner, workflow } from './runner.mjs';
+import { OrganizationRunner, workflows } from './runner.mjs';
 
 const assets = new Map([
   ['/', ['index.html', 'text/html']],
@@ -44,7 +44,7 @@ async function readJson(request) {
   }
 }
 
-export function createOrganizationServer({ origin, stateFile, ownerToken, ideToken, organization, stepMs = 2500 }) {
+export function createOrganizationServer({ origin, stateFile, ownerToken, ideToken, organization, stepMs = 2500, runClaude }) {
   const publicUrl = new URL(origin);
   const secure = publicUrl.protocol === 'https:';
   if (publicUrl.origin !== origin || (!secure && !(publicUrl.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(publicUrl.hostname)))) {
@@ -55,7 +55,7 @@ export function createOrganizationServer({ origin, stateFile, ownerToken, ideTok
   }
   const ownerKey = secret(ownerToken);
   const ideKey = secret(ideToken);
-  const runner = new OrganizationRunner(stateFile, stepMs);
+  const runner = new OrganizationRunner(stateFile, stepMs, { runClaude });
   const sessions = new Map();
   const cookieName = secure ? '__Host-alchemist-session' : 'alchemist-session';
 
@@ -109,10 +109,11 @@ export function createOrganizationServer({ origin, stateFile, ownerToken, ideTok
     if (!isOwner(request)) throw new RequestError(401, 'Inicia sesión en la consola.');
     if (request.method === 'POST' && pathname === '/api/runs') {
       const { workflowId, requestId } = await readJson(request);
-      if (workflowId !== workflow.id || typeof requestId !== 'string' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(requestId)) {
+      if (typeof workflowId !== 'string' || !workflows.some((item) => item.id === workflowId)
+        || typeof requestId !== 'string' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(requestId)) {
         throw new RequestError(400, 'Elige la comprobación disponible y vuelve a intentarlo.');
       }
-      const run = runner.start(requestId);
+      const run = runner.start(workflowId, requestId);
       if (!run) throw new RequestError(409, 'Ya hay una comprobación en curso.');
       return json(response, run.created ? 201 : 200, { id: run.id });
     }

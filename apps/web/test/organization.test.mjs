@@ -14,8 +14,8 @@ const ideToken = 'test-read-only-key-not-for-deployment';
 const organization = 'Alchemist Coder QA';
 const ide = { Authorization: `Bearer ${ideToken}` };
 
-async function fixture(stateFile, stepMs = 30) {
-  const { server, stopRunner } = createOrganizationServer({ origin, stateFile, ownerToken, ideToken, organization, stepMs });
+async function fixture(stateFile, stepMs = 30, runClaude) {
+  const { server, stopRunner } = createOrganizationServer({ origin, stateFile, ownerToken, ideToken, organization, stepMs, runClaude });
   const listening = once(server, 'listening');
   server.listen(0, '127.0.0.1');
   await listening;
@@ -104,4 +104,124 @@ test('the journal marks a lost run interrupted and records cancellations', async
   const saved = JSON.parse(await readFile(stateFile, 'utf8'));
   assert.equal(saved.runs[0].status, cancelled.status);
   assert.equal(saved.runs[1].status, 'interrupted');
+});
+
+test('the organization lists every department as its own workflow', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'alchemist-teams-'));
+  const stateFile = join(dir, 'organization.json');
+  const service = await fixture(stateFile);
+  t.after(async () => { await service.close(); await rm(dir, { recursive: true, force: true }); });
+  const snapshot = await (await service.request('/api/organization', { headers: ide })).json();
+  assert.deepEqual(snapshot.workflows.map(({ team }) => team), ['Calidad', 'Desarrollo', 'Ventas', 'Finanzas', 'Marketing']);
+  assert.deepEqual(snapshot.workflows.map(({ id }) => id), [
+    'check-console', 'check-repo-status', 'check-organization-state', 'check-financial-data', 'check-marketing-recommendation',
+  ]);
+  for (const item of snapshot.workflows) assert.ok(typeof item.title === 'string' && item.title.length > 0);
+  assert.deepEqual(snapshot.runs, []);
+});
+
+test('Desarrollo reports the real, read-only repository status', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'alchemist-dev-'));
+  const stateFile = join(dir, 'organization.json');
+  const service = await fixture(stateFile, 10);
+  t.after(async () => { await service.close(); await rm(dir, { recursive: true, force: true }); });
+  const { request } = service;
+  const browser = await operator(request);
+  const started = await post(request, '/api/runs', { workflowId: 'check-repo-status', requestId: randomUUID() }, browser);
+  assert.equal(started.status, 201);
+  const { id } = await started.json();
+  const run = await findRun(request, id, 'completed');
+  assert.equal(run.team, 'Desarrollo');
+  assert.match(run.steps[0].detail, /árbol de trabajo/);
+  assert.match(run.steps[1].detail, /^HEAD apunta a: /);
+});
+
+test('Ventas checks the organization state file honestly, without inventing sales figures', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'alchemist-ventas-'));
+  const stateFile = join(dir, 'organization.json');
+  const service = await fixture(stateFile, 10);
+  t.after(async () => { await service.close(); await rm(dir, { recursive: true, force: true }); });
+  const { request } = service;
+  const browser = await operator(request);
+  const started = await post(request, '/api/runs', { workflowId: 'check-organization-state', requestId: randomUUID() }, browser);
+  const { id } = await started.json();
+  const run = await findRun(request, id, 'completed');
+  assert.equal(run.team, 'Ventas');
+  assert.match(run.steps[0].detail, /legible y tiene un formato válido/);
+  assert.match(run.steps[1].detail, /no mide ventas reales/);
+});
+
+test('Finanzas reports "Sin dato" for revenue, expenses and profit instead of fabricating numbers', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'alchemist-finanzas-'));
+  const stateFile = join(dir, 'organization.json');
+  const service = await fixture(stateFile, 10);
+  t.after(async () => { await service.close(); await rm(dir, { recursive: true, force: true }); });
+  const { request } = service;
+  const browser = await operator(request);
+  const started = await post(request, '/api/runs', { workflowId: 'check-financial-data', requestId: randomUUID() }, browser);
+  const { id } = await started.json();
+  const run = await findRun(request, id, 'completed');
+  assert.equal(run.team, 'Finanzas');
+  assert.equal(run.steps.length, 3);
+  for (const step of run.steps) {
+    assert.match(step.detail, /^Sin dato\./);
+    assert.doesNotMatch(step.detail, /\d/);
+  }
+});
+
+test('Marketing asks the claude CLI for a recommendation through a mocked call, never the real CLI', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'alchemist-marketing-'));
+  const stateFile = join(dir, 'organization.json');
+  const calls = [];
+  const runClaude = async (prompt) => {
+    calls.push(prompt);
+    return { ok: true, text: 'Lanza una promoción cruzada entre Soccer24 y Clutch durante los playoffs.' };
+  };
+  const service = await fixture(stateFile, 10, runClaude);
+  t.after(async () => { await service.close(); await rm(dir, { recursive: true, force: true }); });
+  const { request } = service;
+  const browser = await operator(request);
+  const started = await post(request, '/api/runs', { workflowId: 'check-marketing-recommendation', requestId: randomUUID() }, browser);
+  const { id } = await started.json();
+  const run = await findRun(request, id, 'completed');
+  assert.equal(calls.length, 1);
+  assert.match(calls[0], /The Alchemist Code/);
+  assert.equal(run.steps[0].detail, 'Lanza una promoción cruzada entre Soccer24 y Clutch durante los playoffs.');
+  assert.match(run.result, /recomendación de marketing/);
+});
+
+test('Marketing reports a clear status and keeps the server up when the claude CLI is unavailable', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'alchemist-marketing-missing-'));
+  const stateFile = join(dir, 'organization.json');
+  const runClaude = async () => ({ ok: false, reason: 'not-installed' });
+  const service = await fixture(stateFile, 10, runClaude);
+  t.after(async () => { await service.close(); await rm(dir, { recursive: true, force: true }); });
+  const { request } = service;
+  const browser = await operator(request);
+  const started = await post(request, '/api/runs', { workflowId: 'check-marketing-recommendation', requestId: randomUUID() }, browser);
+  const { id } = await started.json();
+  const run = await findRun(request, id, 'failed');
+  assert.match(run.result, /falló/);
+  assert.match(run.steps[0].detail, /CLI de claude no está instalado/);
+  // The server itself must not have crashed: it still answers the next request.
+  assert.equal((await request('/api/organization', { headers: ide })).status, 200);
+});
+
+test('each team runs independently: starting one does not block another', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'alchemist-concurrency-'));
+  const stateFile = join(dir, 'organization.json');
+  const service = await fixture(stateFile, 200);
+  t.after(async () => { await service.close(); await rm(dir, { recursive: true, force: true }); });
+  const { request } = service;
+  const browser = await operator(request);
+  const first = await post(request, '/api/runs', { workflowId: 'check-console', requestId: randomUUID() }, browser);
+  assert.equal(first.status, 201);
+  const second = await post(request, '/api/runs', { workflowId: 'check-repo-status', requestId: randomUUID() }, browser);
+  assert.equal(second.status, 201);
+  const duringFirst = await post(request, '/api/runs', { workflowId: 'check-console', requestId: randomUUID() }, browser);
+  assert.equal(duringFirst.status, 409);
+  const { id: firstId } = await first.json();
+  const { id: secondId } = await second.json();
+  await findRun(request, firstId, 'completed');
+  await findRun(request, secondId, 'completed');
 });

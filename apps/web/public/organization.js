@@ -6,8 +6,9 @@ const statusText = {
 const stepText = { pending: 'Pendiente', running: 'En curso', passed: 'Correcto', failed: 'Falló', cancelled: 'Cancelado' };
 const active = (run) => ['queued', 'running', 'cancelling'].includes(run.status);
 const timestamp = new Intl.DateTimeFormat('es', { dateStyle: 'medium', timeStyle: 'short' });
-let snapshot, selectedId, signature, timer, pendingStart;
+let snapshot, selectedId, selectedTeam, signature, timer, pendingStart;
 let busy = false;
+let teamSignature;
 
 function element(tag, label, className) {
   const node = document.createElement(tag);
@@ -37,14 +38,26 @@ function errorMessage(message) {
 }
 
 function render() {
-  const selected = snapshot.runs.find((run) => run.id === selectedId) ?? snapshot.runs[0];
+  selectedTeam ??= snapshot.workflows[0]?.id;
+  const nextTeamSignature = snapshot.workflows.map((item) => item.id).join(',');
+  if (nextTeamSignature !== teamSignature) {
+    teamSignature = nextTeamSignature;
+    $('team').replaceChildren(...snapshot.workflows.map((item) => {
+      const option = element('option', item.team);
+      option.value = item.id;
+      return option;
+    }));
+  }
+  $('team').value = selectedTeam;
+  const runs = snapshot.runs.filter((run) => run.workflowId === selectedTeam);
+  const selected = runs.find((run) => run.id === selectedId) ?? runs[0];
   selectedId = selected?.id;
   $('brand').textContent = snapshot.organization;
-  $('team-title').textContent = snapshot.workflow.team;
-  $('start').disabled = busy || snapshot.runs.some(active);
+  $('team-title').textContent = snapshot.workflows.find((item) => item.id === selectedTeam)?.team ?? '';
+  $('start').disabled = busy || runs.some(active);
   $('empty').hidden = !!selected;
-  $('run-count').textContent = String(snapshot.runs.length);
-  $('runs').replaceChildren(...snapshot.runs.map((run) => {
+  $('run-count').textContent = String(runs.length);
+  $('runs').replaceChildren(...runs.map((run) => {
     const row = element('li');
     const button = element('button');
     button.type = 'button';
@@ -99,7 +112,8 @@ async function refresh() {
     }
   } catch (error) {
     if (error.status === 401) {
-      snapshot = signature = selectedId = pendingStart = undefined;
+      snapshot = signature = selectedId = pendingStart = selectedTeam = undefined;
+      teamSignature = undefined;
       $('board').hidden = $('logout').hidden = true;
       $('signin').hidden = false;
       setConnection(false, 'Consola privada');
@@ -135,9 +149,14 @@ $('login').addEventListener('submit', (event) => {
   });
 });
 $('logout').addEventListener('click', () => action(() => api('/api/session', 'DELETE')));
+$('team').addEventListener('change', () => {
+  selectedTeam = $('team').value;
+  selectedId = undefined;
+  render();
+});
 $('start').addEventListener('click', () => action(async () => {
   pendingStart ??= crypto.randomUUID();
-  const { id } = await api('/api/runs', 'POST', { workflowId: snapshot.workflow.id, requestId: pendingStart });
+  const { id } = await api('/api/runs', 'POST', { workflowId: selectedTeam, requestId: pendingStart });
   selectedId = id;
   pendingStart = undefined;
 }));

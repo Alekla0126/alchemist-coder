@@ -20,8 +20,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> => !!value &
 const optionalText = (value: unknown) => value === null || typeof value === 'string';
 
 function readSnapshot(value: unknown): RemoteSnapshot {
-  if (!isRecord(value) || typeof value.organization !== 'string' || !isRecord(value.workflow) || typeof value.workflow.id !== 'string'
-    || typeof value.workflow.title !== 'string' || typeof value.workflow.team !== 'string' || !Array.isArray(value.runs) || value.runs.length > 30) {
+  if (!isRecord(value) || typeof value.organization !== 'string' || !Array.isArray(value.workflows) || value.workflows.length === 0
+    || !value.workflows.every((w) => isRecord(w) && typeof w.id === 'string' && typeof w.title === 'string' && typeof w.team === 'string')
+    || !Array.isArray(value.runs) || value.runs.length > 30) {
     throw new Error('Invalid organization response');
   }
   for (const run of value.runs) {

@@ -31,8 +31,11 @@ button { min-height: 40px; padding: 8px 15px; border: 1px solid transparent; bor
 button:disabled { opacity: .55; cursor: default; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--live); outline-offset: 3px; }
 button.quiet { border-color: var(--line); background: transparent; color: var(--text); }
-.page-title { display: flex; justify-content: space-between; align-items: end; gap: 22px; margin-bottom: 34px; }
+.page-title { display: flex; justify-content: space-between; align-items: end; gap: 22px; margin-bottom: 34px; flex-wrap: wrap; }
 .page-title p { margin-top: 8px; }
+.page-actions { display: flex; align-items: center; gap: 10px; }
+.page-actions label { color: var(--muted); font-size: .85rem; }
+.page-actions select { min-height: 40px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); }
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); align-items: start; gap: 30px; }
 .team { border-block: 1px solid var(--line); min-width: 0; }
 .team-title { display: flex; justify-content: space-between; padding: 14px 3px; border-bottom: 1px solid var(--line); }
