@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync, watch, type FSWatcher } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, watch, type Dirent, type FSWatcher } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, sep } from 'node:path';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
@@ -12,6 +12,9 @@ import type { FileSummary } from './summary.ts';
 
 /** A transcript file still being written within this window counts as live. */
 export const RECENT_MS = 90_000;
+/** The fallback poll stats files written within this window every time, the others every FULL_POLL-th time. */
+const HOT_MS = 10 * 60_000;
+const FULL_POLL = 5;
 
 const AGENT_WORKTREE = /[\\/]\.alchemist[\\/]worktrees[\\/].*$/;
 
@@ -676,24 +679,53 @@ export class Indexer {
     }
     // Some desktop/session writers don't deliver recursive fs.watch notifications on macOS.
     // Stat only: unchanged rollouts are never parsed again. This also discovers new date folders
-    // and roots created after the IDE starts, without needing a restart.
+    // and roots created after the IDE starts, without needing a restart. Every poll stats the files
+    // written lately and lists where new sessions appear; every FULL_POLL-th one stats them all.
     const seen = new Map<string, string>();
+    /** When each file was last seen changing: these are stat'ed on every poll. */
+    const hot = new Map<string, number>();
+    const started = this.now();
     for (const row of this.stmt.knownFiles!.all() as Array<{ path: string; mtime: number; size: number }>) {
       seen.set(row.path, `${row.mtime}:${row.size}`);
+      if (started - row.mtime < HOT_MS) hot.set(row.path, row.mtime);
     }
+    /** Stats `path`: null when it doesn't exist, else whether it changed since the last look. */
+    const look = (path: string): { mtime: number; size: number; changed: boolean } | null => {
+      const st = statSync(path, { throwIfNoEntry: false });
+      if (!st) return null;
+      const mtime = Math.trunc(st.mtimeMs);
+      const stamp = `${mtime}:${st.size}`;
+      if (seen.get(path) === stamp) return { mtime, size: st.size, changed: false };
+      seen.set(path, stamp);
+      hot.set(path, this.now());
+      return { mtime, size: st.size, changed: true };
+    };
+    /** A folder's entries, listed again only once its own time changed (an entry came or went). */
+    const listings = new Map<string, { mtime: number; entries: Dirent[] }>();
+    const list: Lister = (dir) => {
+      const st = statSync(dir, { throwIfNoEntry: false });
+      if (!st) return [];
+      const known = listings.get(dir);
+      if (known?.mtime === st.mtimeMs) return known.entries;
+      const entries = readdirSync(dir, { withFileTypes: true });
+      listings.set(dir, { mtime: st.mtimeMs, entries });
+      return entries;
+    };
+    let polls = 0;
     const poll = setInterval(() => {
+      const full = polls++ % FULL_POLL === 0;
+      const now = this.now();
+      for (const [path, at] of hot) if (now - at >= HOT_MS) hot.delete(path);
+      const hotUnder = (root: string) => [...hot.keys()].filter((path) => path.startsWith(root + sep));
       for (const base of ['sessions', 'archived_sessions']) {
         const root = join(this.codexRoot, base);
         if (!existsSync(root)) continue;
         try {
-          for (const path of walkRollouts(root)) {
-            const st = statSync(path, { throwIfNoEntry: false });
-            if (!st) continue;
-            const stamp = `${Math.trunc(st.mtimeMs)}:${st.size}`;
-            if (seen.get(path) === stamp) continue;
-            seen.set(path, stamp);
+          for (const path of full ? walkRollouts(root, list) : [...newestRollouts(root, list), ...hotUnder(root)]) {
+            const file = look(path);
+            if (!file?.changed) continue;
             const cached = this.cache.get(path);
-            if (cached?.mtime === Math.trunc(st.mtimeMs) && cached.size === st.size) continue;
+            if (cached?.mtime === file.mtime && cached.size === file.size) continue;
             schedule(this.codexTask(path, base === 'archived_sessions'));
           }
         } catch (error) {
@@ -701,20 +733,19 @@ export class Indexer {
         }
       }
       try {
-        const current = this.kimiTasks();
-        const ids = new Set(current.map((task) => task.id));
-        const liveKimi = [...current, ...this.kimiLegacyTasks().filter((task) => !ids.has(task.id))];
-        for (const task of liveKimi) {
-          let changed = false;
-          for (const path of [task.mainPath, ...(task.metaPath ? [task.metaPath] : [])]) {
-            const st = statSync(path, { throwIfNoEntry: false });
-            if (!st) continue;
-            const stamp = `${Math.trunc(st.mtimeMs)}:${st.size}`;
-            if (seen.get(path) === stamp) continue;
-            seen.set(path, stamp);
-            changed = true;
+        // Kimi's folders are listed (cheap); its files are only read for a session that changed.
+        let currentIds: Set<string> | null = null;
+        for (const legacy of [false, true]) {
+          for (const { wire, state } of kimiFiles(legacy ? this.kimiLegacyRoot : this.kimiRoot, legacy, list)) {
+            if (!full && seen.has(wire) && !hot.has(wire) && !hot.has(state)) continue;
+            const main = look(wire);
+            if (!main) continue;
+            if (!look(state)?.changed && !main.changed) continue;
+            const task = this.kimiTask(wire);
+            // A session migrated from ~/.kimi to ~/.kimi-code is one conversation, not two.
+            if (legacy && (currentIds ??= new Set(this.kimiTasks().map((t) => t.id))).has(task.id)) continue;
+            schedule(task);
           }
-          if (changed) schedule(task);
         }
       } catch (error) {
         this.onError(error, this.kimiRoot);
@@ -732,10 +763,46 @@ export class Indexer {
   }
 }
 
-function* walkRollouts(dir: string): Generator<string> {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+type Lister = (dir: string) => Dirent[];
+const readFolder: Lister = (dir) => readdirSync(dir, { withFileTypes: true });
+
+/** Rollouts where new ones are written: loose in `dir`, and in its newest two bottom folders (sessions/YYYY/MM/DD). */
+function newestRollouts(dir: string, list: Lister = readFolder): string[] {
+  const out: string[] = [];
+  let leaves = 2;
+  const visit = (at: string) => {
+    const entries = list(at);
+    for (const e of entries) if (!e.isDirectory() && e.name.startsWith('rollout-') && e.name.endsWith('.jsonl')) out.push(join(at, e.name));
+    const folders = entries.filter((e) => e.isDirectory()).map((e) => e.name).sort().reverse();
+    if (!folders.length) leaves--;
+    for (const name of folders) {
+      if (leaves <= 0) return;
+      visit(join(at, name));
+    }
+  };
+  visit(dir);
+  return out;
+}
+
+/** Kimi's session files (as kimiTasks finds them), by listing folders only. */
+function kimiFiles(root: string, legacy: boolean, list: Lister = readFolder): Array<{ wire: string; state: string }> {
+  const out: Array<{ wire: string; state: string }> = [];
+  if (!existsSync(root)) return out;
+  for (const workspace of list(root)) {
+    if (!workspace.isDirectory()) continue;
+    for (const session of list(join(root, workspace.name))) {
+      if (!session.isDirectory()) continue;
+      const dir = join(root, workspace.name, session.name);
+      out.push({ wire: legacy ? join(dir, 'wire.jsonl') : join(dir, 'agents', 'main', 'wire.jsonl'), state: join(dir, 'state.json') });
+    }
+  }
+  return out;
+}
+
+function* walkRollouts(dir: string, list: Lister = readFolder): Generator<string> {
+  for (const entry of list(dir)) {
     const path = join(dir, entry.name);
-    if (entry.isDirectory()) yield* walkRollouts(path);
+    if (entry.isDirectory()) yield* walkRollouts(path, list);
     else if (entry.name.startsWith('rollout-') && entry.name.endsWith('.jsonl')) yield path;
   }
 }
