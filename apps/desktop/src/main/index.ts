@@ -184,7 +184,7 @@ function startIndexer(dbPath: string, backupRoot: string | null, onWrote: (sourc
       send(Channels.progress, progress);
     } else if (m.type === 'ready') {
       mark('index ready');
-      watchMemory(() => indexerWorker, () => window?.hide());
+      watchMemory(() => indexerWorker, () => window?.webContents ?? null, () => window?.hide());
       progress = { ...progress, phase: 'ready' };
       send(Channels.progress, progress);
     } else if (m.type === 'changed' && m.ids) {
