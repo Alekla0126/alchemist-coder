@@ -80,7 +80,7 @@ describe('who does what in an assignment', () => {
 const project = (id: number, name: string, runningAgents = 0): ProjectSummary => ({ id, cwd: `/p/${name}`, name, sessionCount: 1, lastTs: 0, sources: [], runningAgents });
 const session = (id: string, projectId: number, extra: Partial<SessionSummary> = {}): SessionSummary => ({ id, projectId, title: `Session ${id}`, runningAgents: 0, status: 'idle', ...extra }) as SessionSummary;
 const run = (runId: string, target: string, extra: Partial<ActivityRun> = {}): ActivityRun => ({ runId, target, status: 'running', sessionId: null, turns: [], usage: null, permissions: [], ...extra });
-const base = { runs: {}, runByTarget: {}, botTeams: [], tasks: {}, projects: [project(1, 'castbook')], sessions: [] };
+const base = { runs: {}, runByTarget: {}, botTeams: [], projects: [project(1, 'castbook')], sessions: [] };
 
 describe('activity bar', () => {
   it('says what a run is doing from its open turn', () => {

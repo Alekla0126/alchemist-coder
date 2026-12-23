@@ -18,7 +18,7 @@ interface Command {
 
 const MODES: Array<[Mode, string]> = [
   ['agents', '⌘1'],
-  ['arena', '⌘2'],
+  ['research', '⌘2'],
   ['code', '⌘3'],
   ['split', '⌘4'],
   ['terminal', '⌘5'],

@@ -13,7 +13,6 @@ import { SettingsStore } from './settings';
 import { appAutopilot } from './autopilot';
 import { mainWords } from './locales';
 import { RunnerManager } from './runner';
-import { TaskManager } from './tasks';
 import { BotManager } from './bots';
 import { writeBridge } from './bots-bridge';
 import { BrowserHost } from './browser';
@@ -70,12 +69,6 @@ let openNow: () => void = () => {};
 function appInfo(): AppInfo {
   const select = arg('select');
   const [sessionId, agentId] = select ? select.split(':') : [];
-  // --arena="task" --arena-agents="h,p,m;h,p,m" [--arena-plan="h,p,m"] [--arena-tests="npm test"] [--arena-stop=review]
-  const choice = (v: string) => {
-    const [h, p, m] = v.split(',');
-    return { harnessId: h ?? '', providerId: p ?? '', model: m ?? '' };
-  };
-  const arenaPrompt = arg('arena');
   // --run=<harness>,<provider>,<model>,<permissionMode> --prompt="…" [--run-cwd=/path]
   const [harnessId, providerId, model, permissionMode] = (arg('run') ?? '').split(',');
   return {
@@ -130,15 +123,6 @@ function appInfo(): AppInfo {
             harnessId && providerId && model
               ? { harnessId, providerId, model, permissionMode: (permissionMode as never) || 'default', prompt: arg('prompt') ?? 'Say hello.', cwd: arg('run-cwd') ?? null }
               : null,
-          arena: arenaPrompt
-            ? {
-                prompt: arenaPrompt,
-                planner: arg('arena-plan') ? choice(arg('arena-plan')!) : null,
-                agents: (arg('arena-agents') ?? '').split(';').filter(Boolean).map(choice),
-                tests: arg('arena-tests') ?? null,
-                stopAt: arg('arena-stop') === 'review' ? 'review' : 'compare',
-              }
-            : null,
           locale: isLocale(arg('locale')) ? (arg('locale') as Locale) : null,
           newProject: process.argv.includes('--new-project'),
           drawer: process.argv.includes('--drawer'),
@@ -383,7 +367,6 @@ void app.whenReady().then(async () => {
   setTimeout(() => void usage.get().catch(() => {}), 20_000);
   // The CLIs' versions on their own (the newest out is asked for at most once a day).
   setTimeout(() => void usage.refreshVersions(), 8_000);
-  const tasks = new TaskManager(join(userData, 'tasks.json'), runner, (cwd) => workspace.resolveInside(cwd), (task) => send(Channels.taskChanged, task));
   // Bot teams: bots reach the app's tools through a small MCP bridge run by Electron itself (as Node).
   const bots = new BotManager(
     { configs: join(userData, 'bot-configs.json'), teams: join(userData, 'bot-teams.json'), org: join(userData, 'org.json') },
@@ -424,7 +407,6 @@ void app.whenReady().then(async () => {
   const terminals = new TerminalManager((channel, payload) => send(channel === 'data' ? Channels.terminalData : Channels.terminalExit, payload));
   app.on('before-quit', () => {
     backup.stop();
-    tasks.flush();
     bots.flush();
     bots.stopAll();
     automations.stop();
@@ -463,7 +445,7 @@ void app.whenReady().then(async () => {
     if ('autopilot' in patch) autopilotChanged();
     else if ('locale' in patch) buildMenu();
   };
-  registerIpc({ info: appInfo, bots, starterGroups, settings, onSettingsChanged, reader: () => reader, progress: () => progress, onRendered: () => void capture(), runner, tasks, preview, hub, backup, reviews, usage, exportSession: (id, format) => (reader ? exportSession(window, reader, id, format) : Promise.reject(new Error('The index is still loading'))), workspace, terminals, voice: new Voice(secrets, userData), dataDir: userData, board, automations, browser, proActivate: pro?.activate ? (code) => pro.activate!({ userData }, code) : undefined, proAccountStart: async () => {
+  registerIpc({ info: appInfo, bots, starterGroups, settings, onSettingsChanged, reader: () => reader, progress: () => progress, onRendered: () => void capture(), runner, preview, hub, backup, reviews, usage, exportSession: (id, format) => (reader ? exportSession(window, reader, id, format) : Promise.reject(new Error('The index is still loading'))), workspace, terminals, voice: new Voice(secrets, userData), dataDir: userData, board, automations, browser, proActivate: pro?.activate ? (code) => pro.activate!({ userData }, code) : undefined, proAccountStart: async () => {
     const url = proAccount?.start();
     if (!url) return false;
     await shell.openExternal(url);

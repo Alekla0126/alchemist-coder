@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { IndexProgress } from '@alchemist-coder/core';
-import { Channels, type AlchemistApi, type ArenaTask, type AutomationState, type BackupStatus, type BoardData, type BotTeam, type BrowserState, type PlanUsage, type RunnerEventMessage } from '../shared/api';
+import { Channels, type AlchemistApi, type AutomationState, type BackupStatus, type BoardData, type BotTeam, type BrowserState, type PlanUsage, type RunnerEventMessage } from '../shared/api';
 
 const subscribe = <T>(channel: string, listener: (payload: T) => void) => {
   const handler = (_event: unknown, payload: T) => listener(payload);
@@ -128,17 +128,6 @@ const api: AlchemistApi = {
   reviewKeep: (id, path, baseline, basedOn) => ipcRenderer.invoke(Channels.reviewKeep, id, path, baseline, basedOn),
   reviewUndo: (id, path, content, basedOn) => ipcRenderer.invoke(Channels.reviewUndo, id, path, content, basedOn),
   reviewDismiss: (id) => ipcRenderer.invoke(Channels.reviewDismiss, id),
-  tasks: (cwd) => ipcRenderer.invoke(Channels.tasks, cwd),
-  createTask: (cwd, prompt) => ipcRenderer.invoke(Channels.createTask, cwd, prompt),
-  planTask: (id, planner) => ipcRenderer.invoke(Channels.planTask, id, planner),
-  editTask: (id, edit) => ipcRenderer.invoke(Channels.editTask, id, edit),
-  startTask: (id, choices) => ipcRenderer.invoke(Channels.startTask, id, choices),
-  stopTask: (id) => ipcRenderer.invoke(Channels.stopTask, id),
-  taskDiff: (id, contestantId, path) => ipcRenderer.invoke(Channels.taskDiff, id, contestantId, path),
-  mergeTask: (id, contestantId, squash) => ipcRenderer.invoke(Channels.mergeTask, id, contestantId, squash),
-  discardTask: (id) => ipcRenderer.invoke(Channels.discardTask, id),
-  removeTask: (id) => ipcRenderer.invoke(Channels.removeTask, id),
-  onTaskChanged: (listener) => subscribe<ArenaTask>(Channels.taskChanged, listener),
   botConfigs: () => ipcRenderer.invoke(Channels.botConfigs),
   saveBotConfig: (config) => ipcRenderer.invoke(Channels.saveBotConfig, config),
   deleteBotConfig: (id) => ipcRenderer.invoke(Channels.deleteBotConfig, id),
