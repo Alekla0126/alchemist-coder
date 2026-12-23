@@ -38,6 +38,7 @@ import { OpenError, openPlace, openRequests, type OpenRequest } from './open-pat
 import { CliTaken, installCli } from './cli-install';
 import { MediaService } from './media';
 import workerPath from './indexer-worker?modulePath';
+import { mark, watchMemory } from './perf';
 
 registerPreviewScheme();
 
@@ -169,10 +170,13 @@ function watchKimi(onWrote: (source: string) => void) {
 
 /** `onWrote`: a CLI wrote to its conversation files (usage counts change with them). */
 function startIndexer(dbPath: string, backupRoot: string | null, onWrote: (source: string) => void) {
-  const worker = new Worker(workerPath, { workerData: { dbPath, backupRoot } });
+  // A small young generation: reading a big transcript otherwise grows the worker's heap by ~100 MB,
+  // which macOS keeps counting against the app long after; indexing takes the same time.
+  const worker = new Worker(workerPath, { workerData: { dbPath, backupRoot }, resourceLimits: { maxYoungGenerationSizeMb: 8 } });
   indexerWorker = worker;
   worker.on('message', (m: { type: string; progress?: IndexProgress; ids?: string[]; source?: string; message?: string }) => {
     if (m.type === 'db-ready') {
+      mark('index open');
       reader = new IndexReader(dbPath);
       indexReady();
       onIndexOpen?.();
@@ -182,6 +186,8 @@ function startIndexer(dbPath: string, backupRoot: string | null, onWrote: (sourc
       progress = m.progress;
       send(Channels.progress, progress);
     } else if (m.type === 'ready') {
+      mark('index ready');
+      watchMemory(() => indexerWorker, () => window?.webContents ?? null, () => window?.hide());
       progress = { ...progress, phase: 'ready' };
       send(Channels.progress, progress);
     } else if (m.type === 'changed' && m.ids) {
@@ -262,6 +268,7 @@ function createWindow(onClosed: () => void) {
     });
     win.webContents.on('render-process-gone', (_e, details) => console.error('[renderer gone]', details.reason));
   }
+  win.webContents.once('did-finish-load', () => mark('window loaded'));
   if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL);
   else void win.loadFile(join(import.meta.dirname, '../renderer/index.html'));
 }
@@ -296,6 +303,7 @@ app.on('open-file', (event, path) => {
 
 void app.whenReady().then(async () => {
   if (!primary) return;
+  mark('app ready');
   const userData = app.getPath('userData');
   mkdirSync(userData, { recursive: true });
   // No settings yet: this app's first launch on this computer (the welcome shows).

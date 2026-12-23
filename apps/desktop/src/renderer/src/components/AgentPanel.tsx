@@ -1,6 +1,6 @@
 import { AgentsHome } from './AgentsHome';
 import { keys } from '../keys';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { SessionSummary, TranscriptEntry } from '@alchemist-coder/core';
 import { compactNumber, duration, money, modelLabel } from '../format';
 import { findAgent, useStore, useT } from '../store';
@@ -95,27 +95,42 @@ export function AgentPanel() {
   // File paths in the chat open in the editor when they're in the project.
   const projectForLinks = useStore((s) => s.projects.find((p) => p.id === (s.composeProjectId ?? s.settings.activeProjectId)));
   const openFileAt = useStore((s) => s.openFileAt);
-  const markdownActions = {
-    openPath: (path: string, line?: number) => {
-      const project = projectForLinks;
-      if (!project) return;
-      void window.alchemist.terminalLinks(project.cwd, [path]).then(([real]) => {
-        if (real) openFileAt(project.id, real, line ?? 1);
-        else toast(t('transcript.pathMissing', { path }));
-      });
-    },
-  };
+  // One object for the whole time the panel is up: a new one would re-render every link and code span in the chat.
+  const linkTarget = useRef({ project: projectForLinks, openFileAt, t });
+  linkTarget.current = { project: projectForLinks, openFileAt, t };
+  const markdownActions = useMemo(
+    () => ({
+      openPath: (path: string, line?: number) => {
+        const { project, openFileAt, t } = linkTarget.current;
+        if (!project) return;
+        void window.alchemist.terminalLinks(project.cwd, [path]).then(([real]) => {
+          if (real) openFileAt(project.id, real, line ?? 1);
+          else toast(t('transcript.pathMissing', { path }));
+        });
+      },
+    }),
+    [],
+  );
   const liveKey = selection && changed.includes(selection.sessionId) ? revision : 0;
   // A run of this conversation (or of the new one being composed) shows its turns in the chat.
   const liveRunId = useStore((s) => (s.selection && s.selection.agentId === 'main' ? s.runByTarget[`s:${s.selection.sessionId}`] : s.composeProjectId != null ? s.runByTarget[`p:${s.composeProjectId}`] : undefined));
   const liveTurns = useStore((s) => (liveRunId ? s.runs[liveRunId]?.turns : undefined));
   const clearTurns = useStore((s) => s.clearTurns);
   const liveSince = liveTurns?.length ? liveTurns[0]!.startedAt - 2000 : null;
-  // Follow the reply as it streams, unless you scrolled up to read.
+  // The same array while nothing in it changes, so the chat isn't rendered again on every event of the live run.
+  const shownEntries = useMemo(() => (liveSince != null ? entries.filter((e) => e.ts == null || e.ts < liveSince) : entries), [entries, liveSince]);
+  // Follow the reply as it streams, unless you scrolled up to read: once a frame, not once per event
+  // (reading the height lays the whole chat out again).
+  const follow = useRef(0);
   useLayoutEffect(() => {
-    const el = scroller.current;
-    if (el && atBottom.current && liveTurns?.length) el.scrollTop = el.scrollHeight;
+    if (!liveTurns?.length || follow.current) return;
+    follow.current = requestAnimationFrame(() => {
+      follow.current = 0;
+      const el = scroller.current;
+      if (el && atBottom.current) el.scrollTop = el.scrollHeight;
+    });
   }, [liveTurns]);
+  useEffect(() => () => cancelAnimationFrame(follow.current), []);
 
   useEffect(() => {
     if (!selection) return;
@@ -323,7 +338,7 @@ export function AgentPanel() {
         ) : entries.length === 0 && total === 0 ? (
           <p className="empty">{t('transcript.empty')}</p>
         ) : (
-          <TranscriptEntries entries={liveSince != null ? entries.filter((e) => e.ts == null || e.ts < liveSince) : entries} sessionId={selection.sessionId} isSubagent={!isMain} who={who} />
+          <TranscriptEntries entries={shownEntries} sessionId={selection.sessionId} isSubagent={!isMain} who={who} />
         )}
         {isMain && liveRunId && <LiveTurns runId={liveRunId} who={who} />}
         {/* Working without a run of the app (a terminal, another app, or a subagent): the chat still shows it. */}

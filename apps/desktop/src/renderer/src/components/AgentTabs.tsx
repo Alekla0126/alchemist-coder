@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import type { AgentNode, AgentStatus, Source } from '@alchemist-coder/core';
 import { useAgentNames, useHiddenAgents } from '../agents-edit';
 import { guessAvatar } from '../avatar';
@@ -49,7 +49,7 @@ function useTabsFit(bar: RefObject<HTMLElement | null>, shown: boolean) {
  * Who is in this conversation, as tabs over the chat: the main agent first, then the subagents it
  * launched. Each tab shows how that agent is doing; a click shows its part of the conversation.
  */
-export function AgentTabs({ sessionId, root, selectedId, mainStatus, source }: { sessionId: string; root: AgentNode; selectedId: string; mainStatus: AgentStatus; source?: Source }) {
+function AgentTabsView({ sessionId, root, selectedId, mainStatus, source }: { sessionId: string; root: AgentNode; selectedId: string; mainStatus: AgentStatus; source?: Source }) {
   const t = useT();
   const select = useStore((s) => s.select);
   const hidden = useHiddenAgents((h) => h.hidden[sessionId]);
@@ -114,3 +114,9 @@ export function AgentTabs({ sessionId, root, selectedId, mainStatus, source }: {
     </nav>
   );
 }
+
+/**
+ * Renders (and measures its tabs, which lays the page out several times) only when its agents, names or
+ * states change: not on every event of a run in the chat below it.
+ */
+export const AgentTabs = memo(AgentTabsView);

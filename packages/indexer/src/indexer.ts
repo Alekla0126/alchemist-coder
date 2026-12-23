@@ -1,17 +1,25 @@
-import { existsSync, readdirSync, readFileSync, statSync, watch, type FSWatcher } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, watch, type Dirent, type FSWatcher } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, sep } from 'node:path';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import type { AgentStatus, IndexProgress, Source } from '@alchemist-coder/core';
 import { readClaudeFile, type ClaudeProgress, type SubagentMeta } from './claude.ts';
-import { parseCodexFile } from './codex.ts';
+import { readCodexFile, type CodexProgress } from './codex.ts';
 import { geminiProjectRoot, grokSessionInfo, parseGeminiFile, parseGrokFile } from './acp-sources.ts';
 import { kimiSessionDir, kimiSessionId, kimiSessionInfo, parseKimiFile } from './kimi-sources.ts';
 import { migrate } from './schema.ts';
+import { loadReadState, saveReadState } from './read-state.ts';
 import type { FileSummary } from './summary.ts';
 
 /** A transcript file still being written within this window counts as live. */
 export const RECENT_MS = 90_000;
+/** Transcripts at least this big have where they were left saved, so a restart doesn't read them whole again. */
+const SAVE_STATE_BYTES = 1024 * 1024;
+/** How often that's saved while transcripts grow (and once after the index is up to date). */
+const SAVE_STATE_MS = 60_000;
+/** The fallback poll stats files written within this window every time, the others every FULL_POLL-th time. */
+const HOT_MS = 10 * 60_000;
+const FULL_POLL = 5;
 
 const AGENT_WORKTREE = /[\\/]\.alchemist[\\/]worktrees[\\/].*$/;
 
@@ -36,6 +44,8 @@ export interface IndexerOptions {
   codexRoot?: string;
   now?: () => number;
   onError?: (error: unknown, context: string) => void;
+  /** Transcripts from this size on have where they were left saved for the next launch (default 1 MB). */
+  saveStateBytes?: number;
 }
 
 export interface SessionFile {
@@ -66,8 +76,10 @@ interface ParsedFile {
   changed: boolean;
   /** Its rows are only the ones appended since the last read; the earlier ones are already stored. */
   appended?: boolean;
-  /** Where a Claude transcript was left, to read only what's appended next time. */
-  progress?: ClaudeProgress;
+  /** Where an appended read started: rows from here on are replaced (a saved state may be older than the rows). */
+  from?: number;
+  /** Where a Claude or Codex transcript was left, to read only what's appended next time. */
+  progress?: ClaudeProgress | CodexProgress;
   ino?: number;
 }
 
@@ -136,6 +148,9 @@ export class Indexer {
   private readonly now: () => number;
   private readonly onError: (error: unknown, context: string) => void;
   private readonly cache = new Map<string, ParsedFile>();
+  /** Big transcripts read since their state was last saved. */
+  private readonly unsaved = new Set<string>();
+  private readonly saveStateBytes: number;
   private readonly watchers: FSWatcher[] = [];
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly pollers: Array<ReturnType<typeof setInterval>> = [];
@@ -153,6 +168,7 @@ export class Indexer {
     this.kimiLegacyRoot = options.kimiLegacyRoot ?? join(homedir(), '.kimi', 'sessions');
     this.now = options.now ?? Date.now;
     this.onError = options.onError ?? (() => {});
+    this.saveStateBytes = options.saveStateBytes ?? SAVE_STATE_BYTES;
     const db = this.db;
     this.stmt = {
       project: db.prepare('INSERT INTO project(cwd, name) VALUES (?, ?) ON CONFLICT(cwd) DO UPDATE SET name = excluded.name RETURNING id'),
@@ -169,6 +185,9 @@ export class Indexer {
       message: db.prepare('INSERT INTO message (session_id, agent_id, key, role, ts, byte_offset, byte_length, text) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
       file: db.prepare('INSERT OR REPLACE INTO indexed_file (path, session_id, agent_id, mtime, size) VALUES (?, ?, ?, ?, ?)'),
       knownFiles: db.prepare('SELECT path, session_id, mtime, size FROM indexed_file'),
+      trimMessages: db.prepare('DELETE FROM message WHERE session_id = ? AND agent_id = ? AND byte_offset >= ?'),
+      readState: db.prepare('SELECT ino, mtime, size, state FROM read_state WHERE path = ?'),
+      saveState: db.prepare('INSERT OR REPLACE INTO read_state (path, ino, mtime, size, state) VALUES (?, ?, ?, ?, ?)'),
       sessionIds: db.prepare('SELECT id FROM session'),
     };
   }
@@ -386,6 +405,7 @@ export class Indexer {
         removed++;
       }
     }
+    this.saveProgress();
     onProgress?.({ phase: 'ready', done: tasks.length, total: tasks.length });
     return { indexed, skipped, removed };
   }
@@ -406,28 +426,67 @@ export class Indexer {
     const cached = this.cache.get(path);
     // indexAll checks Kimi's state.json too; a watcher can ask for a state-only refresh directly.
     if (!metaPath && cached && cached.mtime === mtime && cached.size === st.size) return { ...cached, changed: false };
-    if (source === 'claude-code') {
-      // A live transcript only grows: read what was appended, not the whole file again.
+    if (source === 'claude-code' || source === 'codex') {
+      // A live transcript only grows: read what was appended, not the whole file again (after a restart,
+      // from where the last launch left it).
       const grew = !!cached?.progress && cached.ino === st.ino && st.size > cached.size;
-      const progress = readClaudeFile(path, grew ? cached!.progress : undefined);
+      const saved = cached ? undefined : this.savedProgress(path, source, st, mtime);
+      // Not touched since the last launch: its totals as they were, nothing to read.
+      if (saved?.same) {
+        const summary = { ...saved.progress.summary, rows: [] };
+        this.cache.set(path, { summary, mtime, size: st.size, changed: false, progress: saved.progress, ino: st.ino });
+        return { summary, mtime, size: st.size, changed: false };
+      }
+      const from = grew ? cached!.progress : saved?.progress;
+      const progress = source === 'codex' ? readCodexFile(path, from as CodexProgress | undefined) : readClaudeFile(path, from as ClaudeProgress | undefined);
       const summary = progress.summary;
-      const parsed = { summary: { ...summary }, mtime, size: st.size, changed: true, appended: grew };
+      // A Codex rollout can need reading whole again (see readCodexFile): its rows then replace the stored ones.
+      const appended = !!from && progress.from > 0;
+      const parsed = { summary: { ...summary }, mtime, size: st.size, changed: true, appended, from: progress.from };
       summary.rows = [];
       this.cache.set(path, { summary, mtime, size: st.size, changed: false, progress, ino: st.ino });
+      if (st.size >= this.saveStateBytes) this.unsaved.add(path);
       return parsed;
     }
     const summary =
-      source === 'codex'
-        ? parseCodexFile(path)
-        : source === 'gemini'
-          ? parseGeminiFile(path).summary
-          : source === 'kimi'
-            ? parseKimiFile(path).summary
-            : parseGrokFile(path).summary;
+      source === 'gemini'
+        ? parseGeminiFile(path).summary
+        : source === 'kimi'
+          ? parseKimiFile(path).summary
+          : parseGrokFile(path).summary;
     const parsed = { summary, mtime, size: st.size, changed: true };
     // Rows are written to the database; the cache keeps only what the agent tree needs.
     this.cache.set(path, { ...parsed, summary: { ...summary, rows: [] } });
     return parsed;
+  }
+
+  /** Where the last launch left a transcript that only grew since (`same`: untouched since). */
+  private savedProgress(path: string, source: Source, st: { ino: number; size: number }, mtime: number): { progress: ClaudeProgress | CodexProgress; same: boolean } | undefined {
+    const row = this.stmt.readState!.get(path) as { ino: number; mtime: number; size: number; state: string } | undefined;
+    if (!row || row.ino !== st.ino || st.size < row.size) return undefined;
+    const same = st.size === row.size;
+    if (same && mtime !== row.mtime) return undefined;
+    const saved = loadReadState(row.state);
+    return saved && saved.kind === (source === 'codex' ? 'codex' : 'claude') && saved.progress.resumeAt <= st.size ? { progress: saved.progress, same } : undefined;
+  }
+
+  /** Saves where the big transcripts read lately were left, so the next launch reads only what's appended. */
+  saveProgress(): void {
+    if (!this.unsaved.size) return;
+    this.db.exec('BEGIN');
+    try {
+      for (const path of this.unsaved) {
+        const c = this.cache.get(path);
+        if (!c?.progress || c.ino == null) continue;
+        const state = 'replies' in c.progress ? saveReadState({ kind: 'claude', progress: c.progress }) : saveReadState({ kind: 'codex', progress: c.progress });
+        this.stmt.saveState!.run(path, c.ino, c.mtime, c.size, state);
+      }
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      this.onError(error, 'read state');
+    }
+    this.unsaved.clear();
   }
 
   /** Re-indexes one conversation (main transcript + subagents). Returns the session id. */
@@ -544,6 +603,7 @@ export class Indexer {
       for (const f of files) {
         if (f.parsed.changed) {
           if (!f.parsed.appended) this.stmt.deleteMessages!.run(sessionId, f.agentId);
+          else this.stmt.trimMessages!.run(sessionId, f.agentId, f.parsed.from ?? 0);
           for (const r of f.parsed.summary.rows) {
             this.stmt.message!.run(sessionId, f.agentId, r.key, r.role, r.ts, r.offset, r.length, r.text);
           }
@@ -569,6 +629,7 @@ export class Indexer {
     try {
       this.db.prepare('DELETE FROM message WHERE session_id = ?').run(sessionId);
       this.db.prepare('DELETE FROM agent WHERE session_id = ?').run(sessionId);
+      this.db.prepare('DELETE FROM read_state WHERE path IN (SELECT path FROM indexed_file WHERE session_id = ?)').run(sessionId);
       this.db.prepare('DELETE FROM indexed_file WHERE session_id = ?').run(sessionId);
       this.db.prepare('DELETE FROM session WHERE id = ?').run(sessionId);
       this.db.exec('COMMIT');
@@ -675,24 +736,53 @@ export class Indexer {
     }
     // Some desktop/session writers don't deliver recursive fs.watch notifications on macOS.
     // Stat only: unchanged rollouts are never parsed again. This also discovers new date folders
-    // and roots created after the IDE starts, without needing a restart.
+    // and roots created after the IDE starts, without needing a restart. Every poll stats the files
+    // written lately and lists where new sessions appear; every FULL_POLL-th one stats them all.
     const seen = new Map<string, string>();
+    /** When each file was last seen changing: these are stat'ed on every poll. */
+    const hot = new Map<string, number>();
+    const started = this.now();
     for (const row of this.stmt.knownFiles!.all() as Array<{ path: string; mtime: number; size: number }>) {
       seen.set(row.path, `${row.mtime}:${row.size}`);
+      if (started - row.mtime < HOT_MS) hot.set(row.path, row.mtime);
     }
+    /** Stats `path`: null when it doesn't exist, else whether it changed since the last look. */
+    const look = (path: string): { mtime: number; size: number; changed: boolean } | null => {
+      const st = statSync(path, { throwIfNoEntry: false });
+      if (!st) return null;
+      const mtime = Math.trunc(st.mtimeMs);
+      const stamp = `${mtime}:${st.size}`;
+      if (seen.get(path) === stamp) return { mtime, size: st.size, changed: false };
+      seen.set(path, stamp);
+      hot.set(path, this.now());
+      return { mtime, size: st.size, changed: true };
+    };
+    /** A folder's entries, listed again only once its own time changed (an entry came or went). */
+    const listings = new Map<string, { mtime: number; entries: Dirent[] }>();
+    const list: Lister = (dir) => {
+      const st = statSync(dir, { throwIfNoEntry: false });
+      if (!st) return [];
+      const known = listings.get(dir);
+      if (known?.mtime === st.mtimeMs) return known.entries;
+      const entries = readdirSync(dir, { withFileTypes: true });
+      listings.set(dir, { mtime: st.mtimeMs, entries });
+      return entries;
+    };
+    let polls = 0;
     const poll = setInterval(() => {
+      const full = polls++ % FULL_POLL === 0;
+      const now = this.now();
+      for (const [path, at] of hot) if (now - at >= HOT_MS) hot.delete(path);
+      const hotUnder = (root: string) => [...hot.keys()].filter((path) => path.startsWith(root + sep));
       for (const base of ['sessions', 'archived_sessions']) {
         const root = join(this.codexRoot, base);
         if (!existsSync(root)) continue;
         try {
-          for (const path of walkRollouts(root)) {
-            const st = statSync(path, { throwIfNoEntry: false });
-            if (!st) continue;
-            const stamp = `${Math.trunc(st.mtimeMs)}:${st.size}`;
-            if (seen.get(path) === stamp) continue;
-            seen.set(path, stamp);
+          for (const path of full ? walkRollouts(root, list) : [...newestRollouts(root, list), ...hotUnder(root)]) {
+            const file = look(path);
+            if (!file?.changed) continue;
             const cached = this.cache.get(path);
-            if (cached?.mtime === Math.trunc(st.mtimeMs) && cached.size === st.size) continue;
+            if (cached?.mtime === file.mtime && cached.size === file.size) continue;
             schedule(this.codexTask(path, base === 'archived_sessions'));
           }
         } catch (error) {
@@ -700,20 +790,19 @@ export class Indexer {
         }
       }
       try {
-        const current = this.kimiTasks();
-        const ids = new Set(current.map((task) => task.id));
-        const liveKimi = [...current, ...this.kimiLegacyTasks().filter((task) => !ids.has(task.id))];
-        for (const task of liveKimi) {
-          let changed = false;
-          for (const path of [task.mainPath, ...(task.metaPath ? [task.metaPath] : [])]) {
-            const st = statSync(path, { throwIfNoEntry: false });
-            if (!st) continue;
-            const stamp = `${Math.trunc(st.mtimeMs)}:${st.size}`;
-            if (seen.get(path) === stamp) continue;
-            seen.set(path, stamp);
-            changed = true;
+        // Kimi's folders are listed (cheap); its files are only read for a session that changed.
+        let currentIds: Set<string> | null = null;
+        for (const legacy of [false, true]) {
+          for (const { wire, state } of kimiFiles(legacy ? this.kimiLegacyRoot : this.kimiRoot, legacy, list)) {
+            if (!full && seen.has(wire) && !hot.has(wire) && !hot.has(state)) continue;
+            const main = look(wire);
+            if (!main) continue;
+            if (!look(state)?.changed && !main.changed) continue;
+            const task = this.kimiTask(wire);
+            // A session migrated from ~/.kimi to ~/.kimi-code is one conversation, not two.
+            if (legacy && (currentIds ??= new Set(this.kimiTasks().map((t) => t.id))).has(task.id)) continue;
+            schedule(task);
           }
-          if (changed) schedule(task);
         }
       } catch (error) {
         this.onError(error, this.kimiRoot);
@@ -721,20 +810,60 @@ export class Indexer {
     }, codexPollMs);
     poll.unref();
     this.pollers.push(poll);
+    const save = setInterval(() => this.saveProgress(), SAVE_STATE_MS);
+    save.unref();
+    this.pollers.push(save);
   }
 
   close(): void {
     for (const w of this.watchers) w.close();
     for (const t of this.timers.values()) clearTimeout(t);
     for (const p of this.pollers) clearInterval(p);
+    this.saveProgress();
     this.db.close();
   }
 }
 
-function* walkRollouts(dir: string): Generator<string> {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+type Lister = (dir: string) => Dirent[];
+const readFolder: Lister = (dir) => readdirSync(dir, { withFileTypes: true });
+
+/** Rollouts where new ones are written: loose in `dir`, and in its newest two bottom folders (sessions/YYYY/MM/DD). */
+function newestRollouts(dir: string, list: Lister = readFolder): string[] {
+  const out: string[] = [];
+  let leaves = 2;
+  const visit = (at: string) => {
+    const entries = list(at);
+    for (const e of entries) if (!e.isDirectory() && e.name.startsWith('rollout-') && e.name.endsWith('.jsonl')) out.push(join(at, e.name));
+    const folders = entries.filter((e) => e.isDirectory()).map((e) => e.name).sort().reverse();
+    if (!folders.length) leaves--;
+    for (const name of folders) {
+      if (leaves <= 0) return;
+      visit(join(at, name));
+    }
+  };
+  visit(dir);
+  return out;
+}
+
+/** Kimi's session files (as kimiTasks finds them), by listing folders only. */
+function kimiFiles(root: string, legacy: boolean, list: Lister = readFolder): Array<{ wire: string; state: string }> {
+  const out: Array<{ wire: string; state: string }> = [];
+  if (!existsSync(root)) return out;
+  for (const workspace of list(root)) {
+    if (!workspace.isDirectory()) continue;
+    for (const session of list(join(root, workspace.name))) {
+      if (!session.isDirectory()) continue;
+      const dir = join(root, workspace.name, session.name);
+      out.push({ wire: legacy ? join(dir, 'wire.jsonl') : join(dir, 'agents', 'main', 'wire.jsonl'), state: join(dir, 'state.json') });
+    }
+  }
+  return out;
+}
+
+function* walkRollouts(dir: string, list: Lister = readFolder): Generator<string> {
+  for (const entry of list(dir)) {
     const path = join(dir, entry.name);
-    if (entry.isDirectory()) yield* walkRollouts(path);
+    if (entry.isDirectory()) yield* walkRollouts(path, list);
     else if (entry.name.startsWith('rollout-') && entry.name.endsWith('.jsonl')) yield path;
   }
 }
