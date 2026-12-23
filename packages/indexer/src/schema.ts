@@ -107,7 +107,22 @@ CREATE TABLE IF NOT EXISTS session_tag (session_id TEXT NOT NULL, tag_id INTEGER
 `;
 
 export function configure(db: DatabaseSync): void {
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;');
+  // The WAL file shrinks back to 8 MB after a checkpoint instead of staying as big as it ever got.
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000; PRAGMA journal_size_limit = 8388608;');
+}
+
+/**
+ * Gives the space of deleted rows back to the disk once most of the file is free (rows of re-read
+ * transcripts leave their old pages behind): the file is rewritten, which takes a few seconds, so it's
+ * done before anything else opens it. Returns whether it did.
+ */
+export function compact(db: DatabaseSync, minFree = 64 * 1024 * 1024): boolean {
+  const value = (pragma: string) => Object.values(db.prepare(`PRAGMA ${pragma}`).get() as Record<string, number>)[0]!;
+  const pages = value('page_count');
+  const free = value('freelist_count');
+  if (free * value('page_size') < minFree || free < pages / 2) return false;
+  db.exec('VACUUM; PRAGMA wal_checkpoint(TRUNCATE);');
+  return true;
 }
 
 export function migrate(db: DatabaseSync): void {
