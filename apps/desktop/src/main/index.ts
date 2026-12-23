@@ -169,7 +169,9 @@ function watchKimi(onWrote: (source: string) => void) {
 
 /** `onWrote`: a CLI wrote to its conversation files (usage counts change with them). */
 function startIndexer(dbPath: string, backupRoot: string | null, onWrote: (source: string) => void) {
-  const worker = new Worker(workerPath, { workerData: { dbPath, backupRoot } });
+  // A small young generation: reading a big transcript otherwise grows the worker's heap by ~100 MB,
+  // which macOS keeps counting against the app long after; indexing takes the same time.
+  const worker = new Worker(workerPath, { workerData: { dbPath, backupRoot }, resourceLimits: { maxYoungGenerationSizeMb: 8 } });
   indexerWorker = worker;
   worker.on('message', (m: { type: string; progress?: IndexProgress; ids?: string[]; source?: string; message?: string }) => {
     if (m.type === 'db-ready') {
