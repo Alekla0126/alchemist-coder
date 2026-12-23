@@ -1,4 +1,4 @@
-import type { MarketingBrand, MarketingChannel, MarketingPiece, MarketingStatus } from '@shared/api';
+import type { MarketingBrand, MarketingCampaign, MarketingChannel, MarketingPiece, MarketingStatus } from '@shared/api';
 import { brandMarkdown } from '@shared/marketing';
 
 /** A field of a structured piece (an App Store listing, an email), written as a "## Name" section. */
@@ -143,3 +143,23 @@ export function publishUrl(piece: Pick<MarketingPiece, 'channel' | 'body'>): str
 }
 
 export const newPieceId = () => `mk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+
+/**
+ * What a department is asked when it works on a campaign: the campaign as written, the brand, where its
+ * files go and how each piece lands in the library (campaign_add_piece). It never publishes from here.
+ */
+export function campaignBrief(campaign: MarketingCampaign, request: string): string {
+  const where = campaign.channels.length ? campaign.channels.map((c) => `${c} (${CHANNEL_SPECS[c].ask})`).join('; ') : 'the channels that fit the goal';
+  return [
+    `Work on the marketing campaign "${campaign.name}" of this project (campaign id ${campaign.id}).`,
+    `Goal and message: ${campaign.goal.trim() || '(not written yet: ask the owner before inventing one)'}`,
+    `Channels: ${where}.`,
+    campaign.start || campaign.end ? `Dates: ${campaign.start ?? '…'} to ${campaign.end ?? '…'}.` : '',
+    `What's asked now: ${request.trim()}`,
+    'Read marketing/BRAND.md first and only claim what it or the project shows: never invent features, numbers, prices or reviews.',
+    'Save every image or video you make under marketing/media/ (PNG, JPEG, WebP or MP4) with a descriptive file name.',
+    `File each finished piece with the campaign_add_piece tool (campaign "${campaign.id}", its channel, a short title, the exact text to post, and its media files), so the owner reviews it in Marketing › Campaigns. Don't publish anything: the owner approves and schedules each piece.`,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}

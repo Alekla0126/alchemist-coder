@@ -192,6 +192,7 @@ const CAMPAIGN_TOOLS: ToolDef[] = [
   },
 ];
 for (const tool of CAMPAIGN_TOOLS) TOOLS[tool.name] = tool;
+const CAMPAIGN_TOOL_NAMES = new Set(CAMPAIGN_TOOLS.map((t) => t.name));
 
 /** What the coordinator is told about your answer to its plan. */
 function planAnswer(plan: TeamPlan, byAutopilot = false): string {
@@ -1564,8 +1565,20 @@ export class BotManager {
 
   /** The coordinator gets every tool; its bots, all but the plan and finish_team. The checks still happen per call. */
   private toolsFor(caller: Caller): ToolDef[] {
-    const depth = this.teams.find((t) => t.id === caller.teamId)?.bots.find((b) => b.id === caller.botId)?.depth ?? 0;
-    return Object.values(TOOLS).filter((tool) => depth === 0 || !COORDINATOR_TOOLS.has(tool.name));
+    const team = this.teams.find((t) => t.id === caller.teamId);
+    const depth = team?.bots.find((b) => b.id === caller.botId)?.depth ?? 0;
+    // Every tool is in every turn's prompt: the campaign tools only where the project has campaigns.
+    const campaigns = !!team && this.hasCampaigns(team.cwd);
+    return Object.values(TOOLS).filter((tool) => (depth === 0 || !COORDINATOR_TOOLS.has(tool.name)) && (campaigns || !CAMPAIGN_TOOL_NAMES.has(tool.name)));
+  }
+
+  private hasCampaigns(cwd: string): boolean {
+    try {
+      const root = this.resolveProject(cwd);
+      return existsSync(join(root, 'marketing', 'marketing.json')) && loadMarketing(root).campaigns.length > 0;
+    } catch {
+      return false;
+    }
   }
 
   /** Runs one tool for `caller`. Bots only see and control the bots they created (the coordinator: all). */

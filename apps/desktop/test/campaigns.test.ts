@@ -78,6 +78,16 @@ describe('organization agents and campaigns', () => {
     expect(loadMarketing(root).pieces.find((p) => p.id === added.id)).toMatchObject({ status: 'approved', publishError: 'TikTok asked for a code' });
     expect(changed.length).toBe(3);
   });
+
+  it('offers the campaign tools only where the project has campaigns (each tool costs tokens on every turn)', () => {
+    const root = project();
+    const bots = new BotManager({ configs: join(root, 'c.json'), teams: join(root, 't.json') }, runner as never, { command: process.execPath, script: writeBridge(root) }, (cwd) => String(cwd), () => {});
+    const team = bots.startTeam({ goal: 'Fix a bug', cwd: root, coordinator: { name: 'Lead', role: 'Plan', agent: { harnessId: 'claude-code', providerId: 'x', model: 'sonnet' }, permissionMode: 'acceptEdits' } });
+    const names = () => (bots as unknown as { toolsFor: (c: object) => Array<{ name: string }> }).toolsFor({ teamId: team.id, botId: 'b1' }).map((t) => t.name);
+    expect(names()).not.toContain('campaign_add_piece');
+    saveMarketing(root, { campaigns: [campaign()], pieces: [] });
+    expect(names()).toContain('campaign_add_piece');
+  });
 });
 
 describe('publishing on schedule', () => {
