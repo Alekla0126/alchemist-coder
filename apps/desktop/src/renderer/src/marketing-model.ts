@@ -157,7 +157,7 @@ export function campaignBrief(campaign: MarketingCampaign, request: string): str
     campaign.start || campaign.end ? `Dates: ${campaign.start ?? '…'} to ${campaign.end ?? '…'}.` : '',
     `What's asked now: ${request.trim()}`,
     'Read marketing/BRAND.md first and only claim what it or the project shows: never invent features, numbers, prices or reviews.',
-    'Save every image or video you make under marketing/media/ (PNG, JPEG, WebP or MP4) with a descriptive file name.',
+    'Make images with the media_generate tool (free, on this computer, one at a time) or save the ones you make another way under marketing/media/ with a descriptive file name. Videos cost money: write the script and say what footage it needs; the owner makes it in Media.',
     `File each finished piece with the campaign_add_piece tool (campaign "${campaign.id}", its channel, a short title, the exact text to post, and its media files), so the owner reviews it in Marketing › Campaigns. Don't publish anything: the owner approves and schedules each piece.`,
   ]
     .filter(Boolean)

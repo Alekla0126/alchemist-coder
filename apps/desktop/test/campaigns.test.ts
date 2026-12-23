@@ -79,6 +79,23 @@ describe('organization agents and campaigns', () => {
     expect(changed.length).toBe(3);
   });
 
+  it('makes a department’s images with the free local engine and hands back the file', async () => {
+    const root = project();
+    saveMarketing(root, { campaigns: [campaign()], pieces: [] });
+    const bots = new BotManager({ configs: join(root, 'c.json'), teams: join(root, 't.json') }, runner as never, { command: process.execPath, script: writeBridge(root) }, (cwd) => String(cwd), () => {});
+    const asked: unknown[] = [];
+    bots.setMedia({
+      start: async (r) => (asked.push(r), { id: 'media-1', state: 'running' } as never),
+      result: async () => ({ id: 'media-1', state: 'done', output: join(root, 'marketing/media/ball.png') }) as never,
+    });
+    const team = bots.startTeam({ goal: 'Posts', cwd: root, coordinator: { name: 'Lead', role: 'Plan', agent: { harnessId: 'claude-code', providerId: 'x', model: 'sonnet' }, permissionMode: 'acceptEdits' } });
+    const lead = { teamId: team.id, botId: 'b1' };
+    expect(await bots.callTool(lead, 'media_generate', { prompt: 'A golden ball', size: 'portrait', image: 'marketing/media/hero.png' })).toContain('media-1');
+    expect(asked[0]).toMatchObject({ engine: 'local', kind: 'edit', size: 'portrait', image: join(root, 'marketing/media/hero.png') });
+    expect(await bots.callTool(lead, 'media_result', { job: 'media-1' })).toBe('Done: marketing/media/ball.png');
+    await expect(bots.callTool(lead, 'media_generate', { prompt: 'x', image: '/etc/hosts' })).rejects.toThrow(/marketing/);
+  });
+
   it('offers the campaign tools only where the project has campaigns (each tool costs tokens on every turn)', () => {
     const root = project();
     const bots = new BotManager({ configs: join(root, 'c.json'), teams: join(root, 't.json') }, runner as never, { command: process.execPath, script: writeBridge(root) }, (cwd) => String(cwd), () => {});

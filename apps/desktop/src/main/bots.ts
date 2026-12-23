@@ -4,7 +4,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, 
 import { dirname, isAbsolute, join, normalize, relative } from 'node:path';
 import { commitAll, createWorktree, git, headCommit, listChanges, repoRoot } from '@alchemist-coder/git';
 import type { Autopilot, SessionMcpServer } from '@alchemist-coder/core';
-import { ABOUT_MAX, type AgentChoice, type BotConfig, type RosterChange, type StarterAgent, type BotMember, type BotStatus, type BotTeam, type OrgGroup, type OrgLesson, type OrgSettings, type PermissionMode, type PlannedBot, type RunnerEventMessage, type StartTeamRequest, type TeamEventKind, type TeamOrigin, type TeamPlan } from '../shared/api';
+import { ABOUT_MAX, type MediaJob, type AgentChoice, type BotConfig, type RosterChange, type StarterAgent, type BotMember, type BotStatus, type BotTeam, type OrgGroup, type OrgLesson, type OrgSettings, type PermissionMode, type PlannedBot, type RunnerEventMessage, type StartTeamRequest, type TeamEventKind, type TeamOrigin, type TeamPlan } from '../shared/api';
 import type { RunnerManager } from './runner';
 import { CHANNELS, loadMarketing, saveMarketing } from './marketing';
 
@@ -184,6 +184,25 @@ const CAMPAIGN_TOOLS: ToolDef[] = [
       },
       required: ['campaign', 'channel', 'title', 'body'],
     },
+  },
+  {
+    name: 'media_generate',
+    description:
+      "Starts an image for a campaign on this computer (Qwen-Image, free; one at a time, a few minutes each): from a prompt, or an edit of an image under marketing/. It lands in marketing/media/; get its path with media_result. Videos and cloud images cost money, so the owner makes them in Media: for a video piece, file its script with campaign_add_piece and say what footage it needs.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        prompt: { type: 'string', description: 'What the image shows, its style and any text on it' },
+        size: { type: 'string', enum: ['square', 'small', 'portrait', 'landscape'], description: 'square 1024, small 768 (fastest), portrait 768×1344, landscape 1344×768' },
+        image: { type: 'string', description: 'To edit an image instead: its path under marketing/' },
+      },
+      required: ['prompt'],
+    },
+  },
+  {
+    name: 'media_result',
+    description: 'Waits a few minutes for an image started with media_generate and returns its path under marketing/media/, or why it failed; if it is still being made, call it again.',
+    inputSchema: { type: 'object', properties: { job: { type: 'string' } }, required: ['job'] },
   },
   {
     name: 'campaign_piece_published',
@@ -548,6 +567,32 @@ export class BotManager {
   private readonly webRuns = new Map<string, SessionMcpServer>();
 
   /** Gives the organization's bots the built-in browser: each bot works in tabs of its own. */
+  /** The app's Media: departments make images with its free local engine (cloud media costs money and is the owner's call). */
+  setMedia(media: { start(input: unknown): Promise<MediaJob>; result(id: string): Promise<MediaJob> }): void {
+    this.media = media;
+  }
+  private media: { start(input: unknown): Promise<MediaJob>; result(id: string): Promise<MediaJob> } | null = null;
+
+  private async mediaTool(root: string, name: string, args: Record<string, unknown>): Promise<string> {
+    if (!this.media) throw new Error('Media is not available in this app.');
+    const rel = (path: string | undefined) => (path ? relative(root, path).replace(/\\/g, '/') : '');
+    if (name === 'media_generate') {
+      const prompt = str(args.prompt, 4000);
+      if (!prompt) throw new Error('Describe the image.');
+      const size = ['square', 'small', 'portrait', 'landscape'].includes(String(args.size)) ? String(args.size) : 'small';
+      const image = typeof args.image === 'string' && args.image ? this.marketingFile(root, args.image) : null;
+      if (args.image && !image) throw new Error('The image to edit must be a file under marketing/.');
+      const job = await this.media.start({ cwd: root, kind: image ? 'edit' : 'image', engine: 'local', prompt, size, ...(image ? { image: join(root, image) } : {}) });
+      if (job.state === 'failed') throw new Error(job.error?.startsWith('low-memory') ? 'This computer is short of memory right now: file the piece without the image and say which image it needs.' : (job.error ?? 'It could not start.'));
+      return `Started image ${job.id}; it takes a few minutes. Call media_result with job "${job.id}".`;
+    }
+    const id = str(args.job, 80);
+    const waited = await Promise.race([this.media.result(id), new Promise<null>((r) => setTimeout(() => r(null), 4 * 60_000))]);
+    if (!waited) return 'Still being made: call media_result again.';
+    if (waited.state === 'done') return `Done: ${rel(waited.output)}`;
+    return `It didn't finish (${waited.state}${waited.error ? `: ${waited.error}` : ''}). File the piece without it and say which image it needs.`;
+  }
+
   setBrowser(browser: BotBrowser): void {
     this.browser = browser;
   }
@@ -1781,6 +1826,9 @@ export class BotManager {
       case 'campaign_add_piece':
       case 'campaign_piece_published':
         return this.campaignTool(this.resolveProject(team.cwd), me, name, args);
+      case 'media_generate':
+      case 'media_result':
+        return this.mediaTool(this.resolveProject(team.cwd), name, args);
       default:
         throw new Error(`Unknown tool ${name}`);
     }
