@@ -4,9 +4,9 @@ import { binaryPath, detectBinary } from './detect.ts';
 import type { SpawnFn } from './process.ts';
 
 // Pinned so an adapter update can't change behaviour under the user; bump deliberately.
-export const CLAUDE_ACP = '@agentclientprotocol/claude-agent-acp@0.81.2';
-export const CODEX_ACP = '@agentclientprotocol/codex-acp@1.13.1';
-export const GROK_CLI = '@xai-official/grok@1.0.41';
+export const CLAUDE_ACP = '@agentclientprotocol/claude-agent-acp@0.119.2';
+export const CODEX_ACP = '@agentclientprotocol/codex-acp@2.17.0';
+export const GROK_CLI = '@xai-official/grok@1.0.116';
 
 const versionOf = (pkg: string) => pkg.slice(pkg.lastIndexOf('@') + 1);
 
@@ -84,14 +84,15 @@ export function codexAgent(options: AgentOptions & { detectBinary?: typeof detec
 }
 
 /** Google's Gemini CLI, which speaks ACP natively (`gemini --acp`). */
-export function geminiAgent(options: AgentOptions & { bin?: string } = {}): HarnessAdapter {
+export function geminiAgent(options: AgentOptions & { bin?: string; detectBinary?: typeof detectBinary } = {}): HarnessAdapter {
   const bin = options.bin ?? 'gemini';
+  const detect = options.detectBinary ?? detectBinary;
   return acpHarness(
     {
       id: 'gemini',
       label: 'Gemini CLI',
       async resolve() {
-        const d = await detectBinary(bin);
+        const d = await detect(bin);
         return d.installed ? { command: bin, args: ['--acp'], version: d.version } : null;
       },
       modes: {
@@ -100,6 +101,8 @@ export function geminiAgent(options: AgentOptions & { bin?: string } = {}): Harn
         plan: { modes: ['plan'] },
         bypassPermissions: { modes: ['yolo'] },
       },
+      // The CLI's own flag, so a model picked in the app reaches it whether or not the session lists it.
+      args: ({ model }) => (model && model !== 'default' ? ['-m', model] : []),
       // Google no longer serves personal "Code Assist" OAuth to third-party clients: API key or Vertex.
       authMethod: (env) => (env.GEMINI_API_KEY ? { id: 'gemini-api-key', eager: true } : env.GOOGLE_GENAI_USE_VERTEXAI ? { id: 'vertex-ai', eager: true } : null),
     },
@@ -131,16 +134,17 @@ export function kimiAgent(options: AgentOptions & { bin?: string; detectBinary?:
 }
 
 /** xAI's Grok Build (`grok agent stdio`), from PATH or through npx. */
-export function grokAgent(options: AgentOptions & { bin?: string } = {}): HarnessAdapter {
+export function grokAgent(options: AgentOptions & { bin?: string; detectBinary?: typeof detectBinary } = {}): HarnessAdapter {
   const bin = options.bin ?? 'grok';
-  const npx = viaNpx(GROK_CLI, ['agent', 'stdio']);
+  const detect = options.detectBinary ?? detectBinary;
+  const npx = viaNpx(GROK_CLI, ['agent'], detect);
   return acpHarness(
     {
       id: 'grok',
       label: 'Grok Build',
       async resolve() {
-        const d = await detectBinary(bin);
-        return d.installed ? { command: bin, args: ['agent', 'stdio'], version: d.version } : npx();
+        const d = await detect(bin);
+        return d.installed ? { command: bin, args: ['agent'], version: d.version } : npx();
       },
       modes: {
         default: { modes: ['default', 'ask'] },
@@ -148,9 +152,11 @@ export function grokAgent(options: AgentOptions & { bin?: string } = {}): Harnes
         plan: { modes: ['plan'] },
         bypassPermissions: { modes: ['yolo', 'always-approve', 'bypassPermissions'] },
       },
+      // `-m` and `--always-approve` belong to `grok agent`: after `stdio` the CLI refuses them.
       args: ({ model, permissionMode }) => [
         ...(model && model !== 'default' ? ['-m', model] : []),
         ...(permissionMode === 'bypassPermissions' ? ['--always-approve'] : []),
+        'stdio',
       ],
       // With XAI_API_KEY the CLI needs no sign-in; otherwise it opens grok.com in the browser.
       authMethod: (env) => (env.XAI_API_KEY ? null : { id: 'grok.com', eager: false }),
