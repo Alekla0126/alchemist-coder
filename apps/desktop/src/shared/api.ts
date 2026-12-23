@@ -174,6 +174,62 @@ export interface ProActivation {
 /** A file or folder the `alchemist` command (or Finder) asked to open, placed in its project; or why it can't open. */
 export type OpenTarget = { projectId: number; cwd: string; file: string | null; line?: number; column?: number } | { error: string };
 
+/** Image sizes for local generation (multiples of 16, as the models want). */
+export const MEDIA_SIZES = { square: [1024, 1024], small: [768, 768], portrait: [768, 1344], landscape: [1344, 768] } as const;
+export type MediaSize = keyof typeof MEDIA_SIZES;
+
+/** An image to make on this computer: from a prompt, or an edit of an image in the project. */
+export interface MediaRequest {
+  cwd: string;
+  kind: 'image' | 'edit';
+  prompt: string;
+  size: MediaSize;
+  /** The image to edit (inside the project). */
+  image?: string;
+  seed?: number;
+}
+
+export interface MediaJob {
+  id: string;
+  cwd: string;
+  kind: 'image' | 'edit';
+  prompt: string;
+  size: MediaSize;
+  /** checking: free memory first; downloading: the model's first run fetches it. */
+  state: 'checking' | 'downloading' | 'running' | 'done' | 'failed' | 'stopped';
+  step?: number;
+  steps?: number;
+  output?: string;
+  /** `low-memory:<percent free>` when it didn't start (or was stopped) to keep the Mac responsive. */
+  error?: string;
+  startedAt: number;
+  finishedAt?: number;
+}
+
+/** A generated image or video in the project's marketing/media folder. */
+export interface MediaItem {
+  path: string;
+  name: string;
+  kind: 'image' | 'video';
+  bytes: number;
+  modifiedAt: number;
+  prompt: string | null;
+}
+
+export interface MediaStatus {
+  /** mflux, which runs Qwen-Image on Apple silicon; null until it's installed. */
+  engine: { id: 'mflux'; path: string; edit: boolean } | null;
+  /** The command that installs it here, when it's missing. */
+  install: string | null;
+  totalGb: number;
+  freePercent: number;
+  /** Nothing starts below this much free memory. */
+  minFree: number;
+  /** Enough memory for Wan 2.2's video models (32 GB or more). */
+  video: boolean;
+  job: MediaJob | null;
+}
+
 export interface AppInfo {
   version: string;
   edition: 'community' | 'pro';
@@ -1188,6 +1244,12 @@ export interface AlchemistApi {
   /** What `alchemist <path>` or Finder asked to open before the window could take it; then they're pushed to onOpenPaths. */
   takeOpenPaths(): Promise<OpenTarget[]>;
   onOpenPaths(listener: (targets: OpenTarget[]) => void): () => void;
+  mediaStatus(): Promise<MediaStatus>;
+  /** Starts one local generation (one at a time); its progress comes through onMediaChanged. */
+  mediaStart(request: MediaRequest): Promise<MediaJob>;
+  mediaStop(): Promise<MediaJob | null>;
+  mediaList(cwd: string): Promise<MediaItem[]>;
+  onMediaChanged(listener: (job: MediaJob) => void): () => void;
   /** Subscription plans and recent usage (Claude, Codex) from local data; `refresh` skips the one-minute cache. */
   planUsage(refresh?: boolean): Promise<PlanUsage>;
   /** Looks at the CLIs' versions again (after updating one); the result is pushed with the usage. */
@@ -1438,6 +1500,11 @@ export const Channels = {
   relaunch: 'app:relaunch',
   takeOpenPaths: 'app:take-open-paths',
   openPaths: 'app:open-paths',
+  mediaStatus: 'media:status',
+  mediaStart: 'media:start',
+  mediaStop: 'media:stop',
+  mediaList: 'media:list',
+  mediaChanged: 'media:changed',
   reviews: 'reviews:list',
   reviewFile: 'reviews:file',
   reviewKeep: 'reviews:keep',
