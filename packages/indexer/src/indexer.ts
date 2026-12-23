@@ -4,7 +4,7 @@ import { basename, dirname, join, sep } from 'node:path';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import type { AgentStatus, IndexProgress, Source } from '@alchemist-coder/core';
 import { readClaudeFile, type ClaudeProgress, type SubagentMeta } from './claude.ts';
-import { parseCodexFile } from './codex.ts';
+import { readCodexFile, type CodexProgress } from './codex.ts';
 import { geminiProjectRoot, grokSessionInfo, parseGeminiFile, parseGrokFile } from './acp-sources.ts';
 import { kimiSessionDir, kimiSessionId, kimiSessionInfo, parseKimiFile } from './kimi-sources.ts';
 import { migrate } from './schema.ts';
@@ -66,8 +66,8 @@ interface ParsedFile {
   changed: boolean;
   /** Its rows are only the ones appended since the last read; the earlier ones are already stored. */
   appended?: boolean;
-  /** Where a Claude transcript was left, to read only what's appended next time. */
-  progress?: ClaudeProgress;
+  /** Where a Claude or Codex transcript was left, to read only what's appended next time. */
+  progress?: ClaudeProgress | CodexProgress;
   ino?: number;
 }
 
@@ -406,24 +406,25 @@ export class Indexer {
     const cached = this.cache.get(path);
     // indexAll checks Kimi's state.json too; a watcher can ask for a state-only refresh directly.
     if (!metaPath && cached && cached.mtime === mtime && cached.size === st.size) return { ...cached, changed: false };
-    if (source === 'claude-code') {
+    if (source === 'claude-code' || source === 'codex') {
       // A live transcript only grows: read what was appended, not the whole file again.
       const grew = !!cached?.progress && cached.ino === st.ino && st.size > cached.size;
-      const progress = readClaudeFile(path, grew ? cached!.progress : undefined);
+      const from = grew ? cached!.progress : undefined;
+      const progress = source === 'codex' ? readCodexFile(path, from as CodexProgress | undefined) : readClaudeFile(path, from as ClaudeProgress | undefined);
       const summary = progress.summary;
-      const parsed = { summary: { ...summary }, mtime, size: st.size, changed: true, appended: grew };
+      // A Codex rollout can need reading whole again (see readCodexFile): its rows then replace the stored ones.
+      const appended = grew && !('from' in progress && progress.from === 0);
+      const parsed = { summary: { ...summary }, mtime, size: st.size, changed: true, appended };
       summary.rows = [];
       this.cache.set(path, { summary, mtime, size: st.size, changed: false, progress, ino: st.ino });
       return parsed;
     }
     const summary =
-      source === 'codex'
-        ? parseCodexFile(path)
-        : source === 'gemini'
-          ? parseGeminiFile(path).summary
-          : source === 'kimi'
-            ? parseKimiFile(path).summary
-            : parseGrokFile(path).summary;
+      source === 'gemini'
+        ? parseGeminiFile(path).summary
+        : source === 'kimi'
+          ? parseKimiFile(path).summary
+          : parseGrokFile(path).summary;
     const parsed = { summary, mtime, size: st.size, changed: true };
     // Rows are written to the database; the cache keeps only what the agent tree needs.
     this.cache.set(path, { ...parsed, summary: { ...summary, rows: [] } });
