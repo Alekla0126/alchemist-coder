@@ -3,7 +3,7 @@ import type { ExternalBrowserId } from './external-browsers';
 
 export type { PermissionMode };
 
-export type Mode = 'agents' | 'arena' | 'bots' | 'code' | 'split' | 'terminal' | 'history' | 'marketing' | 'board';
+export type Mode = 'agents' | 'research' | 'bots' | 'code' | 'split' | 'terminal' | 'history' | 'marketing' | 'board';
 
 /** Marketing mode: where a piece goes. */
 export type MarketingChannel = 'x' | 'thread' | 'instagram' | 'linkedin' | 'tiktok' | 'email' | 'landing' | 'blog' | 'appstore' | 'play' | 'seo';
@@ -272,8 +272,6 @@ export interface AppInfo {
     botsView: 'team' | 'config' | 'member' | 'agent' | 'chart' | 'live' | 'map' | 'office' | null;
     /** Starts a real bot team (coordinator agent from `agent`) and captures once it settles. */
     team: { goal: string; harnessId: string; providerId: string; model: string; cwd: string; approvePlan: boolean; org: boolean } | null;
-    /** Runs a real Arena task and captures it at plan review or once the agents finish. */
-    arena: { prompt: string; planner: AgentChoice | null; agents: AgentChoice[]; tests: string | null; stopAt: 'review' | 'compare' } | null;
   } | null;
 }
 
@@ -414,8 +412,6 @@ export interface RunnerEventMessage {
   runId: string;
   event: RunnerEvent;
 }
-
-export type TaskPhase = 'draft' | 'planning' | 'review' | 'running' | 'compare' | 'merged' | 'discarded';
 
 /** One agent + provider + model, as picked in the composer. */
 /** A saved bot: who it is and how it runs. Any configuration can coordinate a team or be created by one. */
@@ -868,76 +864,6 @@ export interface ReviewFileContent {
   binary: boolean;
 }
 
-export interface TaskFileChange {
-  path: string;
-  status: 'added' | 'modified' | 'deleted' | 'renamed';
-  added: number;
-  removed: number;
-  binary: boolean;
-  /** Git hooks, direnv, CI or editor tasks: tools run these on their own, so they deserve a close look. */
-  autoRun?: boolean;
-}
-
-export interface TaskTestResult {
-  ok: boolean;
-  code: number | null;
-  output: string;
-  durationMs: number;
-}
-
-export interface TaskContestant extends AgentChoice {
-  /** Also the worktree folder name, e.g. "1-claude-code". */
-  id: string;
-  worktree: { path: string; branch: string } | null;
-  runId: string | null;
-  sessionId: string | null;
-  state: 'starting' | 'running' | 'waiting' | 'finished' | 'failed' | 'stopped';
-  startedAt: number | null;
-  endedAt: number | null;
-  costUsd: number | null;
-  changes: TaskFileChange[] | null;
-  tests: TaskTestResult | 'running' | null;
-  summary: string | null;
-  error: string | null;
-}
-
-/** A task solved by one or several agents (the Arena), optionally from an approved plan. */
-export interface ArenaTask {
-  id: string;
-  projectCwd: string;
-  /** Git top-level folder; null when the project is not a repository (one agent only). */
-  root: string | null;
-  base: string | null;
-  baseBranch: string | null;
-  /** Uncommitted files at start: they are not in the agents' worktrees. */
-  dirtyAtStart: string[];
-  title: string;
-  prompt: string;
-  phase: TaskPhase;
-  planner: (AgentChoice & { runId: string | null }) | null;
-  plan: string;
-  testCommand: string | null;
-  /** Stop every agent once their reported cost reaches this many USD; null = no cap. */
-  budgetUsd: number | null;
-  permissionMode: PermissionMode;
-  contestants: TaskContestant[];
-  winner: string | null;
-  mergeCommit: string | null;
-  error: string | null;
-  createdAt: number;
-  updatedAt: number;
-}
-
-export interface TaskEdit {
-  plan?: string;
-  prompt?: string;
-  testCommand?: string | null;
-  budgetUsd?: number | null;
-  permissionMode?: PermissionMode;
-  /** Moves a draft (or a finished planning step) to plan review. */
-  review?: boolean;
-}
-
 export type HubAgent = 'claude-code' | 'codex' | 'gemini' | 'grok';
 export type HubVia = 'own' | 'compat';
 export interface HubSource {
@@ -1215,17 +1141,6 @@ export interface AlchemistApi {
   /** Undoes a change on disk: the whole file, or writes `content` (`basedOn` = the file text it was computed from). */
   reviewUndo(reviewId: string, path: string, content?: string, basedOn?: string): Promise<AgentReview | null>;
   reviewDismiss(reviewId: string): Promise<void>;
-  tasks(projectCwd: string): Promise<ArenaTask[]>;
-  createTask(projectCwd: string, prompt: string): Promise<ArenaTask>;
-  planTask(taskId: string, planner: AgentChoice): Promise<ArenaTask>;
-  editTask(taskId: string, edit: TaskEdit): Promise<ArenaTask>;
-  startTask(taskId: string, contestants: AgentChoice[]): Promise<ArenaTask>;
-  stopTask(taskId: string): Promise<ArenaTask>;
-  taskDiff(taskId: string, contestantId: string, path: string): Promise<{ oldText: string | null; newText: string | null }>;
-  mergeTask(taskId: string, contestantId: string, squash: boolean): Promise<ArenaTask>;
-  discardTask(taskId: string): Promise<ArenaTask>;
-  removeTask(taskId: string): Promise<void>;
-  onTaskChanged(listener: (task: ArenaTask) => void): () => void;
   listDir(dir: string): Promise<DirEntry[]>;
   readFile(path: string): Promise<FileContent>;
   writeFile(path: string, text: string): Promise<void>;
@@ -1424,17 +1339,6 @@ export const Channels = {
   reviewKeep: 'reviews:keep',
   reviewUndo: 'reviews:undo',
   reviewDismiss: 'reviews:dismiss',
-  tasks: 'tasks:list',
-  createTask: 'tasks:create',
-  planTask: 'tasks:plan',
-  editTask: 'tasks:edit',
-  startTask: 'tasks:start',
-  stopTask: 'tasks:stop',
-  taskDiff: 'tasks:diff',
-  mergeTask: 'tasks:merge',
-  discardTask: 'tasks:discard',
-  removeTask: 'tasks:remove',
-  taskChanged: 'tasks:changed',
   listDir: 'fs:list',
   readFile: 'fs:read',
   writeFile: 'fs:write',

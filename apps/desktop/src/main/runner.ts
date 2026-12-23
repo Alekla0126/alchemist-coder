@@ -54,7 +54,7 @@ export class RunnerManager {
     private readonly emit: (message: RunnerEventMessage) => void,
     /** Providers allowed in the Community edition although they aren't local (a personal module's). */
     private readonly exempt: ReadonlySet<string> = new Set(),
-    /** Agents only run inside the user's projects (and Arena worktrees in them). */
+    /** Agents only run inside the user's projects (and agents' worktrees in them). */
     private readonly isProjectFolder?: (cwd: string) => boolean,
     /** Decides for you while you're away (asked by every run, on or off). */
     private readonly autopilot?: Autopilot,
@@ -177,7 +177,7 @@ export class RunnerManager {
     }
   }
 
-  /** Main-process listeners (e.g. the Arena) see every run's events too. */
+  /** Main-process listeners (e.g. reviews) see every run's events too. */
   observe(listener: (message: RunnerEventMessage) => void): () => void {
     this.observers.add(listener);
     return () => this.observers.delete(listener);

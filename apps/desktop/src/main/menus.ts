@@ -67,7 +67,7 @@ export function appMenu(
       label: L.view,
       submenu: [
         { label: L.agents, accelerator: 'CmdOrCtrl+1', click: cmd('mode:agents') },
-        { label: L.arena, accelerator: 'CmdOrCtrl+2', click: cmd('mode:arena') },
+        { label: L.research, accelerator: 'CmdOrCtrl+2', click: cmd('mode:research') },
         { label: L.code, accelerator: 'CmdOrCtrl+3', click: cmd('mode:code') },
         { label: L.split, accelerator: 'CmdOrCtrl+4', click: cmd('mode:split') },
         { label: L.terminal, accelerator: 'CmdOrCtrl+5', click: cmd('mode:terminal') },

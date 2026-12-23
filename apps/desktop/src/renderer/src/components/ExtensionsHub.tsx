@@ -116,7 +116,7 @@ function McpRow({ server, inv, cwd, reload }: { server: HubMcp; inv: HubInventor
                 </div>
               ))}
               <p className="composer-note">{t('hub.planNote')}</p>
-              <div className="arena-actions">
+              <div className="hub-actions">
                 <button className="btn-send" disabled={busy || !plan.some((p) => p.description)} onClick={() => void install()}>
                   {t('hub.confirm')}
                 </button>

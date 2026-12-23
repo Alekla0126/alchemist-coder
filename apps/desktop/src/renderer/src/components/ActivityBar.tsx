@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { SessionSummary } from '@alchemist-coder/core';
 import { useShallow } from 'zustand/react/shallow';
 import { activityTotals, buildActivity, type ActivityItem, type Doing } from '../activity-model';
-import { duration, modelLabel, money } from '../format';
-import { sourceOf } from '../sources';
+import { duration, money } from '../format';
 import { NOTIFY_KEY, useStore, useT } from '../store';
 import { translate } from '../i18n';
 import { doingText } from './Bots';
@@ -62,12 +61,11 @@ function useActivity(): ActivityItem[] {
   const runs = useStore((s) => s.runs);
   const runByTarget = useStore((s) => s.runByTarget);
   const botTeams = useStore((s) => s.botTeams);
-  const tasks = useStore((s) => s.tasks);
   const projects = useStore((s) => s.projects);
   const here = useStore((s) => (s.settings.activeProjectId != null ? s.sessions[s.settings.activeProjectId] : undefined));
   const elsewhere = useWorkingElsewhere();
   const automations = useStore((s) => s.automations);
-  return buildActivity({ runs, runByTarget, botTeams, tasks, projects, sessions: [...(here ?? []), ...elsewhere], automations });
+  return buildActivity({ runs, runByTarget, botTeams, projects, sessions: [...(here ?? []), ...elsewhere], automations });
 }
 
 function doingLabel(doing: Doing, t: T): string {
@@ -96,9 +94,7 @@ function doingLabel(doing: Doing, t: T): string {
   }
 }
 
-const nameOf = (item: ActivityItem) => item.name || (item.agent ? `${sourceOf(item.agent.harnessId).label} · ${modelLabel(item.agent.model)}` : '');
-
-/** Takes you to the agent: its assignment, its conversation, its Arena task or its project. */
+/** Takes you to the agent: its assignment, its conversation or its project. */
 async function goTo(item: ActivityItem) {
   const s = useStore.getState();
   const target = item.target;
@@ -109,9 +105,6 @@ async function goTo(item: ActivityItem) {
   } else if (target.kind === 'automation') {
     s.setMode('bots');
     useStore.setState({ activeAutomationId: target.automationId, activeTeamId: null, activeMemberId: null, activeBotId: null });
-  } else if (target.kind === 'arena') {
-    s.setMode('arena');
-    s.setActiveTask(target.taskId);
   } else if (target.kind === 'session') {
     toAgents();
     await s.select(target.sessionId, 'main');
@@ -149,12 +142,12 @@ function Popover({ items, now, onClose }: { items: ActivityItem[]; now: number; 
   const row = (item: ActivityItem) => (
     <button key={item.key} className={`act-row ${item.state}`} onClick={() => (onClose(), void goTo(item))}>
       {item.target.kind === 'bot' ? (
-        <AgentAvatar name={nameOf(item)} avatar={configs.find((c) => c.id === item.configId)?.avatar} size={22} state={item.state === 'waiting' ? 'waiting' : 'working'} />
+        <AgentAvatar name={item.name} avatar={configs.find((c) => c.id === item.configId)?.avatar} size={22} state={item.state === 'waiting' ? 'waiting' : 'working'} />
       ) : (
         <WorkingOrb state={item.state === 'waiting' ? 'waiting' : 'running'} size={14} />
       )}
       <span className="act-main">
-        <b>{nameOf(item)}</b>
+        <b>{item.name}</b>
         <small>{doingLabel(item.doing, t)}</small>
       </span>
       <span className="act-side">
@@ -242,8 +235,8 @@ export function ActivityBar() {
       {chips.map((item) => {
         const doing = doingLabel(item.doing, t);
         return (
-          <button key={item.key} className={`activity-chip ${item.state}`} onClick={() => void goTo(item)} title={[nameOf(item), item.where, doing].filter(Boolean).join(' · ')}>
-            <b>{nameOf(item)}</b>
+          <button key={item.key} className={`activity-chip ${item.state}`} onClick={() => void goTo(item)} title={[item.name, item.where, doing].filter(Boolean).join(' · ')}>
+            <b>{item.name}</b>
             <span className="act-doing">{doing}</span>
             {item.since != null && <span className="act-time">{duration(Math.max(0, now - item.since))}</span>}
           </button>

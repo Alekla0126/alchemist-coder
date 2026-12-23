@@ -132,7 +132,7 @@ jobs:
           cap terminal --project="$PROJECT" --mode=terminal
           cap organization --project="$PROJECT" --mode=bots --bots-view=office --office-demo
           cap organization-narrow --project="$PROJECT" --mode=bots --bots-view=office --office-demo --size=860x700 --drawer
-          cap research --project="$PROJECT" --mode=arena
+          cap research --project="$PROJECT" --mode=research
           cap founder --project="$PROJECT" --mode=marketing --mk-tab=founder
           cap settings --settings=about
           cap shortcuts --settings=shortcuts

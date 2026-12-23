@@ -12,23 +12,21 @@ function lastUsed(): AgentChoice | null {
 }
 
 /** The composer's last pick if it can run, else the first installed agent with a usable provider. */
-export function defaultChoice(catalog: RunnerCatalog | null, skip: AgentChoice[] = []): AgentChoice | null {
+export function defaultChoice(catalog: RunnerCatalog | null): AgentChoice | null {
   if (!catalog) return null;
   const last = lastUsed();
-  if (last && isRunnable(catalog, last) && !skip.some((s) => s.harnessId === last.harnessId && s.providerId === last.providerId)) return last;
-  const options: AgentChoice[] = [];
+  if (last && isRunnable(catalog, last)) return last;
   for (const h of catalog.harnesses.filter((x) => x.installed)) {
     for (const p of catalog.providers.filter((x) => x.available && x.harnesses.includes(h.id))) {
       const m = p.models[0];
-      if (m && (!p.credential || p.credential.isSet || p.credential.optional)) options.push({ harnessId: h.id, providerId: p.id, model: m.id });
+      if (m && (!p.credential || p.credential.isSet || p.credential.optional)) return { harnessId: h.id, providerId: p.id, model: m.id };
     }
   }
-  // Prefer an agent not picked yet, so "add agent" builds a real comparison.
-  return options.find((o) => !skip.some((s) => s.harnessId === o.harnessId && s.providerId === o.providerId)) ?? options[0] ?? null;
+  return null;
 }
 
 /** Agent CLI → provider → model, filtered to combinations that can actually run. */
-export function AgentPicker({ value, onChange, onRemove }: { value: AgentChoice; onChange: (c: AgentChoice) => void; onRemove?: () => void }) {
+export function AgentPicker({ value, onChange }: { value: AgentChoice; onChange: (c: AgentChoice) => void }) {
   const t = useT();
   const catalog = useStore((s) => s.catalog);
   const harnesses = catalog?.harnesses ?? [];
@@ -69,17 +67,12 @@ export function AgentPicker({ value, onChange, onRemove }: { value: AgentChoice;
         ))}
         {!provider?.models.length && <option value="">{t('run.noModels')}</option>}
       </select>
-      {needsKey && <span className="picker-warn">🔒 {t('arena.needsKey')}</span>}
-      {onRemove && (
-        <button className="icon-btn" onClick={onRemove} title={t('arena.removeAgent')}>
-          ×
-        </button>
-      )}
+      {needsKey && <span className="picker-warn">🔒 {t('run.needsKey')}</span>}
     </div>
   );
 }
 
-export function isRunnable(catalog: RunnerCatalog | null, c: AgentChoice): boolean {
+function isRunnable(catalog: RunnerCatalog | null, c: AgentChoice): boolean {
   const h = catalog?.harnesses.find((x) => x.id === c.harnessId);
   const p = catalog?.providers.find((x) => x.id === c.providerId);
   return !!h?.installed && !!p?.available && p.harnesses.includes(c.harnessId) && !!c.model && (!p.credential || p.credential.isSet || p.credential.optional);

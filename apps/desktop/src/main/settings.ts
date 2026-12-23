@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { isLocale, type Mode, type Settings } from '../shared/api';
 
-const MODES: Mode[] = ['agents', 'arena', 'code', 'split', 'terminal', 'history'];
+const MODES: Mode[] = ['agents', 'research', 'code', 'split', 'terminal', 'history'];
 
 export const defaultSettings = (): Settings => ({ locale: null, theme: 'alchemist-dark', openProjectIds: [], activeProjectId: null, mode: 'agents', backupDir: null, backupAuto: true, autopilot: false });
 
@@ -15,7 +15,8 @@ export function sanitize(input: unknown, base: Settings): Settings {
     theme: typeof o.theme === 'string' && /^[\w.:-]{1,80}$/.test(o.theme) ? o.theme : base.theme,
     openProjectIds: ids,
     activeProjectId: Number.isInteger(o.activeProjectId) ? (o.activeProjectId as number) : o.activeProjectId === null ? null : base.activeProjectId,
-    mode: MODES.includes(o.mode as Mode) ? (o.mode as Mode) : base.mode,
+    // Research took the Arena's place: whoever left the app there comes back to it.
+    mode: o.mode === 'arena' ? 'research' : MODES.includes(o.mode as Mode) ? (o.mode as Mode) : base.mode,
     backupDir: typeof o.backupDir === 'string' && isAbsolute(o.backupDir) ? o.backupDir : o.backupDir === null ? null : base.backupDir,
     backupAuto: typeof o.backupAuto === 'boolean' ? o.backupAuto : base.backupAuto,
     autopilot: typeof o.autopilot === 'boolean' ? o.autopilot : base.autopilot,

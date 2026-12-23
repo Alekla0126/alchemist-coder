@@ -4,7 +4,7 @@ import { rosterOf } from './org-roster';
 import { openFolderAsProject, openNewProject } from './components/NewProject';
 import { create } from 'zustand';
 import type { AgentNode, AgentOption, FileDiff, PromptImage, SlashCommand, IndexProgress, PermissionChoice, PlanEntry, ProjectSummary, QuestionAnswer, SearchHit, SessionSummary, ToolState } from '@alchemist-coder/core';
-import type { AgentReview, AppInfo, ArenaTask, AttachmentInput, AutomationState, BotConfig, BotTeam, Locale, Mode, OrgSettings, PlanUsage, RunnerCatalog, RunnerEventMessage, Settings, StartRunRequest } from '@shared/api';
+import type { AgentReview, AppInfo, AttachmentInput, AutomationState, BotConfig, BotTeam, Locale, Mode, OrgSettings, PlanUsage, RunnerCatalog, RunnerEventMessage, Settings, StartRunRequest } from '@shared/api';
 import { resolveLocale, translate, type MessageKey } from './i18n';
 import { moveComposerState } from './composer-state';
 import type { ConversationHandoff } from './conversation-handoff';
@@ -197,10 +197,6 @@ interface State {
   planUsage: PlanUsage | null;
   planUsageLoading: boolean;
   runs: Record<string, RunState>;
-  /** Arena tasks of the open projects, by id. */
-  tasks: Record<string, ArenaTask>;
-  /** null = the "new task" form. */
-  activeTaskId: string | null;
   runByTarget: Record<string, string>;
   /** Project in which the user is composing a brand-new conversation. */
   composeProjectId: number | null;
@@ -256,10 +252,6 @@ interface State {
   /** The index caught up with a finished run: its turns show from there. */
   clearTurns(runId: string): void;
   stopRun(runId: string): Promise<void>;
-  loadTasks(projectCwd: string): Promise<void>;
-  upsertTask(task: ArenaTask): void;
-  dropTask(taskId: string): void;
-  setActiveTask(taskId: string | null): void;
   interruptRun(runId: string): Promise<void>;
   respondPermission(runId: string, requestId: string, choiceId: string | null): Promise<void>;
   /** Sends your answer to an agent's question (decline = skip); `summary` is what the chat shows. */
@@ -369,8 +361,6 @@ export const useStore = create<State>((set, get) => ({
   planUsageLoading: false,
   runs: {},
   runByTarget: {},
-  tasks: {},
-  activeTaskId: null,
   composeProjectId: null,
   conversationHandoff: null,
   sidebarTab: 'agents',
@@ -413,7 +403,6 @@ export const useStore = create<State>((set, get) => ({
     if (info.capture?.settings) set({ settingsOpen: true });
     if (info.capture?.newProject) set({ newProjectOpen: true });
     if (info.capture?.scope) set({ agentsScope: info.capture.scope });
-    api.onTaskChanged((task) => get().upsertTask(task));
     // Plans' usage arrives whenever it changes.
     api.onUsageChanged((planUsage) => set({ planUsage }));
     api.onBotTeamChanged((team) => get().upsertTeam(team));
@@ -475,43 +464,6 @@ export const useStore = create<State>((set, get) => ({
           await get().loadReviews(r.cwd ?? project.cwd);
           await get().openReview(runId);
           await new Promise((res) => setTimeout(res, 1500));
-        }
-      }
-      set({ captureReady: true });
-    }
-    const arena = info.capture?.arena;
-    if (arena) {
-      await indexed;
-      await get().loadCatalog();
-      const p = get().projects.find((x) => x.name === info.capture!.project);
-      if (p) await get().openProject(p.id);
-      const project = get().projects.find((x) => x.id === get().settings.activeProjectId);
-      if (project) {
-        get().setMode('arena');
-        // Waits until the active task satisfies `ok` (or the time runs out).
-        const settle = (ok: (t: ArenaTask) => boolean, ms: number) =>
-          new Promise<void>((resolve) => {
-            const timer = setTimeout(resolve, ms);
-            const off = useStore.subscribe(() => {
-              const t = get().activeTaskId ? get().tasks[get().activeTaskId!] : undefined;
-              if (t && ok(t)) {
-                clearTimeout(timer);
-                off();
-                resolve();
-              }
-            });
-          });
-        const task = await api.createTask(project.cwd, arena.prompt);
-        get().upsertTask(task);
-        get().setActiveTask(task.id);
-        if (arena.planner) {
-          get().upsertTask(await api.planTask(task.id, arena.planner));
-          await settle((t) => t.phase === 'review' || t.phase === 'draft', 240_000);
-        } else get().upsertTask(await api.editTask(task.id, { review: true }));
-        if (arena.stopAt === 'compare' && arena.agents.length) {
-          if (arena.tests) await api.editTask(task.id, { testCommand: arena.tests });
-          get().upsertTask(await api.startTask(task.id, arena.agents));
-          await settle((t) => t.phase === 'compare' && t.contestants.every((c) => c.changes && c.tests !== 'running'), 360_000);
         }
       }
       set({ captureReady: true });
@@ -911,26 +863,6 @@ export const useStore = create<State>((set, get) => ({
     patchRun(runId, (r) => ({ ...r, status: 'interrupted', permissions: [], questions: [] }));
   },
 
-  async loadTasks(projectCwd) {
-    const list = await api.tasks(projectCwd).catch(() => []);
-    set((s) => ({ tasks: { ...Object.fromEntries(Object.entries(s.tasks).filter(([, t]) => t.projectCwd !== projectCwd)), ...Object.fromEntries(list.map((t) => [t.id, t])) } }));
-  },
-
-  upsertTask(task) {
-    set((s) => ({ tasks: { ...s.tasks, [task.id]: task } }));
-  },
-
-  dropTask(taskId) {
-    set((s) => {
-      const { [taskId]: _gone, ...rest } = s.tasks;
-      return { tasks: rest, activeTaskId: s.activeTaskId === taskId ? null : s.activeTaskId };
-    });
-  },
-
-  setActiveTask(taskId) {
-    set({ activeTaskId: taskId });
-  },
-
   async interruptRun(runId) {
     await api.interruptRun(runId);
   },
@@ -1079,7 +1011,7 @@ export const useStore = create<State>((set, get) => ({
   },
 }));
 
-const MODES: Mode[] = ['agents', 'arena', 'bots', 'code', 'split', 'terminal', 'history', 'marketing', 'board'];
+const MODES: Mode[] = ['agents', 'research', 'bots', 'code', 'split', 'terminal', 'history', 'marketing', 'board'];
 
 /** Menu bar commands. */
 /** The all-projects list, the Recent list and the board show the latest conversations. */
@@ -1206,7 +1138,7 @@ export function emptyRun(runId: string, harnessId: string, target: string, sessi
 }
 
 function applyRunnerEvent({ runId, event }: RunnerEventMessage) {
-  // Runs started by the main process (the Arena's planner and agents) appear on their first event.
+  // Runs started by the main process (the organization's agents, automations) appear on their first event.
   if (!useStore.getState().runs[runId]) useStore.setState((s) => ({ runs: { ...s.runs, [runId]: emptyRun(runId, '', `bg:${runId}`) } }));
   patchRun(runId, (r) => ({ ...reduceRun(r, event), turns: applyToTurns(r.turns ?? [], event) }));
   afterRunEvent(runId, event);

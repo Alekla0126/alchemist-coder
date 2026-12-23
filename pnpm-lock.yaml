@@ -30,15 +30,15 @@ importers:
       '@alchemist-coder/archive':
         specifier: workspace:*
         version: link:../../packages/archive
-      '@alchemist-coder/arena':
-        specifier: workspace:*
-        version: link:../../packages/arena
       '@alchemist-coder/core':
         specifier: workspace:*
         version: link:../../packages/core
       '@alchemist-coder/extensions':
         specifier: workspace:*
         version: link:../../packages/extensions
+      '@alchemist-coder/git':
+        specifier: workspace:*
+        version: link:../../packages/git
       '@alchemist-coder/harness':
         specifier: workspace:*
         version: link:../../packages/harness
@@ -113,8 +113,6 @@ importers:
         specifier: workspace:*
         version: link:../indexer
 
-  packages/arena: {}
-
   packages/core: {}
 
   packages/extensions:
@@ -122,6 +120,8 @@ importers:
       smol-toml:
         specifier: 1.9.0
         version: 1.9.0
+
+  packages/git: {}
 
   packages/harness:
     dependencies:
