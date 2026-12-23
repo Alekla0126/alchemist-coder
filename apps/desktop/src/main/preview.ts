@@ -1,16 +1,18 @@
 import { protocol, type Session, type WebContents } from 'electron';
-import { readFile } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { contentType, PREVIEW_CSP, PREVIEW_SCHEME, previewUrl, resolveRequest, rootToken } from './preview-files';
+import { Readable } from 'node:stream';
+import { byteRange, contentType, PREVIEW_CSP, PREVIEW_SCHEME, previewUrl, resolveRequest, rootToken } from './preview-files';
 
-/** Must run before the app is ready. */
+/** Must run before the app is ready. `stream` lets `<video>` play (and seek in) the project's videos. */
 export function registerPreviewScheme() {
-  protocol.registerSchemesAsPrivileged([{ scheme: PREVIEW_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: false, corsEnabled: false } }]);
+  protocol.registerSchemesAsPrivileged([{ scheme: PREVIEW_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: false, corsEnabled: false, stream: true } }]);
 }
 
 /**
- * Serves agent-made HTML, SVG and images from the user's projects (and agents' worktrees) to the
- * preview pane, with a CSP that blocks the network.
+ * Serves agent-made HTML, SVG, images and videos from the user's projects (and agents' worktrees)
+ * to the preview pane, with a CSP that blocks the network. Videos come in the ranges `<video>` asks for.
  */
 export class PreviewServer {
   private readonly roots = new Map<string, string>();
@@ -24,14 +26,24 @@ export class PreviewServer {
       const file = root ? resolveRequest(root, url.pathname) : null;
       if (!file) return new Response('Not found', { status: 404 });
       try {
-        return new Response(await readFile(file), {
-          headers: {
-            'Content-Type': contentType(file),
-            'Content-Security-Policy': PREVIEW_CSP,
-            'X-Content-Type-Options': 'nosniff',
-            'Cache-Control': 'no-store',
-          },
-        });
+        const headers = {
+          'Content-Type': contentType(file),
+          'Content-Security-Policy': PREVIEW_CSP,
+          'X-Content-Type-Options': 'nosniff',
+          'Cache-Control': 'no-store',
+          'Accept-Ranges': 'bytes',
+        };
+        const asked = request.headers.get('Range');
+        if (asked) {
+          const size = (await stat(file)).size;
+          const range = byteRange(asked, size);
+          if (range === 'unsatisfiable') return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } });
+          if (range) {
+            const body = Readable.toWeb(createReadStream(file, { start: range.start, end: range.end })) as unknown as ReadableStream<Uint8Array>;
+            return new Response(body, { status: 206, headers: { ...headers, 'Content-Range': `bytes ${range.start}-${range.end}/${size}`, 'Content-Length': String(range.end - range.start + 1) } });
+          }
+        }
+        return new Response(await readFile(file), { headers });
       } catch {
         return new Response('Not readable', { status: 403 });
       }
