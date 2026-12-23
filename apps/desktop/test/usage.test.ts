@@ -82,6 +82,17 @@ describe('plan usage', () => {
     expect(second!.windows[0]).toMatchObject({ messages: 3, outputTokens: 5 + 258 + 40 });
   });
 
+  it('keeps counting past a line separator inside a record and past records larger than one read', async () => {
+    const h = { ...homes, claudeProjects: join(root, 'big', 'projects') };
+    mkdirSync(join(h.claudeProjects, '-work-app'), { recursive: true });
+    const huge = { type: 'user', timestamp: iso(1), message: { role: 'user', content: 'x'.repeat(3 * 1024 * 1024) } };
+    const separator = { type: 'user', timestamp: iso(1), message: { role: 'user', content: 'one two' } };
+    writeFileSync(join(h.claudeProjects, '-work-app', 's3.jsonl'), jsonl([reply('b1', 1, 7), huge, reply('b2', 1, 11), separator, reply('b3', 1, 13), { ...reply('b4', 1, 17), quotaLimits: { rateLimitType: 'seven_day', resetsAt: (now + 7_200_000) / 1000 } }]));
+    const u = await claudeUsage(h, now);
+    expect(u!.windows[0]).toMatchObject({ messages: 4, outputTokens: 7 + 11 + 13 + 17 });
+    expect(u!.limit).toEqual({ type: 'seven_day', resetsAt: now + 7_200_000 });
+  });
+
   it('reads the Codex plan and both windows from the newest session', async () => {
     const u = await codexUsage(homes, now);
     expect(u).toEqual({
