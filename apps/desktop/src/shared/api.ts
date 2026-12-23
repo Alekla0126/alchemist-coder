@@ -171,6 +171,9 @@ export interface ProActivation {
   beta?: boolean;
 }
 
+/** A file or folder the `alchemist` command (or Finder) asked to open, placed in its project; or why it can't open. */
+export type OpenTarget = { projectId: number; cwd: string; file: string | null; line?: number; column?: number } | { error: string };
+
 export interface AppInfo {
   version: string;
   edition: 'community' | 'pro';
@@ -445,6 +448,15 @@ export interface BotConfig {
   leadId?: string | null;
   /** Its picture: an image you chose (a small data URL) or one of the app's (`emoji:🧪`); none shows its initials. */
   avatar?: string | null;
+  /** What it ran on with each other agent CLI (by harness id), to go back to when the organization switches CLI. */
+  engines?: Record<string, AgentChoice>;
+}
+
+/** An agent CLI for the whole organization, its provider, and the model for each tier (`default` when the provider has no such family). */
+export interface OrgEngineChoice {
+  harnessId: string;
+  providerId: string;
+  models: Partial<Record<ModelTier | 'default', string>>;
 }
 
 /**
@@ -1173,6 +1185,9 @@ export interface AlchemistApi {
   onProAccountResult(listener: (result: ProActivation) => void): () => void;
   /** Quits and opens the app again. */
   relaunch(): Promise<void>;
+  /** What `alchemist <path>` or Finder asked to open before the window could take it; then they're pushed to onOpenPaths. */
+  takeOpenPaths(): Promise<OpenTarget[]>;
+  onOpenPaths(listener: (targets: OpenTarget[]) => void): () => void;
   /** Subscription plans and recent usage (Claude, Codex) from local data; `refresh` skips the one-minute cache. */
   planUsage(refresh?: boolean): Promise<PlanUsage>;
   /** Looks at the CLIs' versions again (after updating one); the result is pushed with the usage. */
@@ -1255,6 +1270,8 @@ export interface AlchemistApi {
   ensureOrg(agent: AgentChoice, starters: Record<string, StarterAgent>): Promise<BotConfig[]>;
   /** Brings the organization to a staff template: adds who's missing, sets teams, models and permissions, drops copies. `apply: false` only says what it would do. */
   renewStaff(agent: AgentChoice, starters: Record<string, StarterAgent>, instructions: string, apply: boolean): Promise<RosterChange>;
+  /** Moves every agent of the organization to one agent CLI (Claude Code, Kimi Code…); each keeps what it had on the others to go back to. */
+  setOrgEngine(engine: OrgEngineChoice): Promise<BotConfig[]>;
   botTeams(): Promise<BotTeam[]>;
   startTeam(request: StartTeamRequest): Promise<BotTeam>;
   /** Gives the chosen organization agent a task using its own saved runtime and permissions. */
@@ -1419,6 +1436,8 @@ export const Channels = {
   proAccountStart: 'pro:account-start',
   proAccountResult: 'pro:account-result',
   relaunch: 'app:relaunch',
+  takeOpenPaths: 'app:take-open-paths',
+  openPaths: 'app:open-paths',
   reviews: 'reviews:list',
   reviewFile: 'reviews:file',
   reviewKeep: 'reviews:keep',
@@ -1452,6 +1471,7 @@ export const Channels = {
   seedOrgGroups: 'bots:seedOrgGroups',
   ensureOrg: 'bots:ensureOrg',
   renewStaff: 'bots:renewStaff',
+  setOrgEngine: 'bots:setOrgEngine',
   botTeams: 'bots:teams',
   startTeam: 'bots:startTeam',
   startAgentTask: 'bots:startAgentTask',

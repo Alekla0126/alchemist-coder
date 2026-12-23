@@ -1011,6 +1011,8 @@ export const es: Messages = {
   'org.activeN': '{n} encargos activos',
   'org.activeN.one': '1 encargo activo',
   'org.agentsN': '{n} agentes',
+  'org.engine': 'Los agentes usan',
+  'org.engineMoved': '{n} agentes ahora usan {name}. Los encargos que ya están en marcha siguen con el suyo.',
   'org.agentsN.one': '1 agente',
   'org.deleteAgent': 'Quitar de la organización',
   'org.deleteAgentTitle': '¿Quitar a {name} de la organización?',

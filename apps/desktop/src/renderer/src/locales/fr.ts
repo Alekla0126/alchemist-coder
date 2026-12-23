@@ -1011,6 +1011,8 @@ export const fr: Messages = {
   'org.activeN': '{n} missions actives',
   'org.activeN.one': '{n} mission active',
   'org.agentsN': '{n} agents',
+  'org.engine': 'Les agents utilisent',
+  'org.engineMoved': '{n} agents utilisent maintenant {name}. Les missions déjà en cours gardent le leur.',
   'org.agentsN.one': '{n} agent',
   'org.deleteAgent': 'Retirer de l’organisation',
   'org.deleteAgentTitle': 'Retirer {name} de l’organisation ?',

@@ -1011,6 +1011,8 @@ export const de: Messages = {
   'org.activeN': '{n} aktive Aufträge',
   'org.activeN.one': '{n} aktiver Auftrag',
   'org.agentsN': '{n} Agenten',
+  'org.engine': 'Agenten laufen mit',
+  'org.engineMoved': '{n} Agenten laufen jetzt mit {name}. Laufende Aufträge behalten ihren.',
   'org.agentsN.one': '{n} Agent',
   'org.deleteAgent': 'Aus der Organisation entfernen',
   'org.deleteAgentTitle': '{name} aus der Organisation entfernen?',

@@ -2,7 +2,7 @@ import type { MainWords } from '.';
 
 export const ja: MainWords = {
   menu: {
-    settings: '設定…', file: 'ファイル', newConversation: '新しい会話', newProject: '新しいプロジェクト…', openFolder: 'フォルダーを開く…', newTerminal: '新しいターミナル', openProject: 'プロジェクトを開く…', closeTab: 'タブを閉じる',
+    settings: '設定…', file: 'ファイル', newConversation: '新しい会話', newProject: '新しいプロジェクト…', openFolder: 'フォルダーを開く…', installCli: '「alchemist」コマンドを PATH にインストール', newTerminal: '新しいターミナル', openProject: 'プロジェクトを開く…', closeTab: 'タブを閉じる',
     view: '表示', agents: 'エージェント', arena: 'アリーナ', code: 'コード', split: '分割', terminal: 'ターミナル', history: '履歴', bots: '組織', marketing: 'マーケティング', board: 'ボード', autopilot: 'オートパイロット', sidebar: 'サイドバーの表示 / 非表示', agentPanel: 'エージェントパネルの表示 / 非表示',
     palette: 'コマンドパレット…', search: '会話を検索', welcome: 'ようこそ…', website: 'Alchemist Coder の Web サイト', issue: '問題を報告', star: 'GitHub でスターを付ける',
   },
@@ -67,6 +67,15 @@ export const ja: MainWords = {
       reportText: 'サイクルの報告。',
       end: '終了',
     },
+  },
+  cli: {
+    installed: (link: string) => `alchemist コマンドをインストールしました: ${link}`,
+    use: 'ターミナルからファイルやフォルダーを開けます: alchemist <パス>、alchemist file.ts:12、今いるフォルダーは alchemist .',
+    addToPath: (dir: string) => `${dir} はまだ PATH にありません。次の行を ~/.zshrc(またはお使いのシェルの設定ファイル)に追加して、新しいターミナルを開いてください:\nexport PATH="${dir}:$PATH"`,
+    taken: (link: string) => `${link} は既にあり、Alchemist Coder のものではありません。何も変更していません。`,
+    failed: 'alchemist コマンドをインストールできませんでした。',
+    missing: (path: string) => `見つかりません: ${path}`,
+    outside: (path: string) => `Alchemist はホームフォルダー全体やシステムフォルダーを開きません: ${path}`,
   },
   host: {
     telegramTest: '✓ Alchemist Coder：自動化からの通知は、このように届きます。',

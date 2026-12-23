@@ -2,7 +2,7 @@ import type { MainWords } from '.';
 
 export const fr: MainWords = {
   menu: {
-    settings: 'Paramètres…', file: 'Fichier', newConversation: 'Nouvelle conversation', newProject: 'Nouveau projet…', openFolder: 'Ouvrir un dossier…', newTerminal: 'Nouveau terminal', openProject: 'Ouvrir un projet…', closeTab: 'Fermer l’onglet',
+    settings: 'Paramètres…', file: 'Fichier', newConversation: 'Nouvelle conversation', newProject: 'Nouveau projet…', openFolder: 'Ouvrir un dossier…', installCli: 'Installer la commande « alchemist » dans le PATH', newTerminal: 'Nouveau terminal', openProject: 'Ouvrir un projet…', closeTab: 'Fermer l’onglet',
     view: 'Affichage', agents: 'Agents', arena: 'Arène', code: 'Code', split: 'Divisé', terminal: 'Terminal', history: 'Historique', bots: 'Organisation', marketing: 'Marketing', board: 'Tableau', autopilot: 'Pilote automatique', sidebar: 'Afficher/masquer la barre latérale', agentPanel: 'Afficher/masquer le panneau de l’agent',
     palette: 'Palette de commandes…', search: 'Rechercher dans les conversations', welcome: 'Bienvenue…', website: 'Site web d’Alchemist Coder', issue: 'Signaler un problème', star: 'Ajouter une étoile sur GitHub',
   },
@@ -67,6 +67,15 @@ export const fr: MainWords = {
       reportText: 'Rapport du cycle.',
       end: 'Fin',
     },
+  },
+  cli: {
+    installed: (link: string) => `La commande alchemist est installée : ${link}`,
+    use: 'Ouvrez fichiers et dossiers depuis un terminal : alchemist <chemin>, alchemist fichier.ts:12, ou alchemist . pour le dossier courant.',
+    addToPath: (dir: string) => `${dir} n'est pas encore dans votre PATH. Ajoutez cette ligne à ~/.zshrc (ou au fichier de votre shell) et ouvrez un nouveau terminal :\nexport PATH="${dir}:$PATH"`,
+    taken: (link: string) => `${link} existe déjà et n'appartient pas à Alchemist Coder : rien n'a été modifié.`,
+    failed: 'La commande alchemist n’a pas pu être installée.',
+    missing: (path: string) => `Introuvable : ${path}`,
+    outside: (path: string) => `Alchemist n’ouvre pas votre dossier personnel entier ni les dossiers système : ${path}`,
   },
   host: {
     telegramTest: '✓ Alchemist Coder : c’est ainsi que les notifications de vos automatisations vous parviendront.',

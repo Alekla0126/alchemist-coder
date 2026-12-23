@@ -1,13 +1,13 @@
-import { app, BrowserWindow, powerSaveBlocker, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, session, shell, type MessageBoxOptions } from 'electron';
 import { existsSync, mkdirSync, watch, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { IndexReader } from '@alchemist-coder/indexer';
 import { ExtensionRegistry } from '@alchemist-coder/core';
 import { claudeAgent, claudeCodeHarness, codexAgent, codexHarness, detectBinary, geminiAgent, grokAgent, kimiAgent, npxOrHeadless } from '@alchemist-coder/harness';
 import { lmStudioProvider, ollamaProvider } from '@alchemist-coder/providers-local';
 import type { IndexProgress } from '@alchemist-coder/core';
-import { Channels, isLocale, matchLocale, type AppInfo, type Locale, type Mode } from '../shared/api';
+import { Channels, isLocale, matchLocale, type AppInfo, type Locale, type Mode, type OpenTarget } from '../shared/api';
 import { registerIpc } from './ipc';
 import { SettingsStore } from './settings';
 import { appAutopilot } from './autopilot';
@@ -35,6 +35,8 @@ import { KeychainSecretStore } from './secrets';
 import { Voice } from './voice';
 import { checkoutLink, loadPersonalModule, loadProModule } from './extensions';
 import { ProAccountFlow } from './pro-account';
+import { OpenError, openPlace, openRequests, type OpenRequest } from './open-paths';
+import { CliTaken, installCli } from './cli-install';
 import workerPath from './indexer-worker?modulePath';
 
 registerPreviewScheme();
@@ -57,6 +59,13 @@ let proAccount: ProAccountFlow | null = null;
 let proAccountAvailable = false;
 /** This launch is the app's first on this computer. */
 let firstRun = false;
+let indexReady: () => void = () => {};
+const indexOpened = new Promise<void>((resolve) => (indexReady = resolve));
+/** Files and folders to open (`alchemist <path>`, Finder), kept until the window asks for them. */
+const opening: OpenRequest[] = capturePath ? [] : openRequests(process.argv);
+/** The window took what was waiting: what comes next is pushed to it. */
+let openListening = false;
+let openNow: () => void = () => {};
 
 function appInfo(): AppInfo {
   const select = arg('select');
@@ -180,6 +189,7 @@ function startIndexer(dbPath: string, backupRoot: string | null, onWrote: (sourc
   worker.on('message', (m: { type: string; progress?: IndexProgress; ids?: string[]; source?: string; message?: string }) => {
     if (m.type === 'db-ready') {
       reader = new IndexReader(dbPath);
+      indexReady();
       onIndexOpen?.();
       onIndexOpen = null;
     }
@@ -246,6 +256,8 @@ function createWindow(onClosed: () => void) {
     },
   });
   window = win;
+  openListening = false;
+  win.webContents.on('did-start-loading', () => (openListening = false));
   win.on('closed', () => {
     if (window === win) window = null;
     onClosed();
@@ -269,7 +281,9 @@ function createWindow(onClosed: () => void) {
   else void win.loadFile(join(import.meta.dirname, '../renderer/index.html'));
 }
 
-if (!app.requestSingleInstanceLock() && !capturePath) app.quit();
+// A second copy only hands its arguments (an `alchemist` path, a Pro sign-in link) to the first one and quits.
+const primary = app.requestSingleInstanceLock() || !!capturePath;
+if (!primary) app.quit();
 const acceptProCallback = (url: string) => {
   if (!proAccount || !url.startsWith('alchemistcoder:')) return;
   void proAccount.accept(url).then((result) => {
@@ -283,11 +297,20 @@ const acceptProCallback = (url: string) => {
 app.on('open-url', (event, url) => { event.preventDefault(); acceptProCallback(url); });
 app.on('second-instance', (_event, argv) => {
   for (const url of argv) acceptProCallback(url);
+  opening.push(...openRequests(argv));
+  if (opening.length) openNow();
   if (window?.isMinimized()) window.restore();
   window?.focus();
 });
+app.on('open-file', (event, path) => {
+  event.preventDefault();
+  if (capturePath) return;
+  opening.push({ path });
+  openNow();
+});
 
 void app.whenReady().then(async () => {
+  if (!primary) return;
   const userData = app.getPath('userData');
   mkdirSync(userData, { recursive: true });
   // No settings yet: this app's first launch on this computer (the welcome shows).
@@ -447,6 +470,17 @@ void app.whenReady().then(async () => {
     return true;
   } });
   startIndexer(join(userData, 'index.db'), backup.root(), (source) => usage.touch(source));
+  const installCommand = async () => {
+    const L = mainWords(lang()).cli;
+    const script = app.isPackaged ? join(process.resourcesPath, 'bin', 'alchemist') : join(app.getAppPath(), 'resources', 'bin', 'alchemist');
+    const show = (options: MessageBoxOptions) => (window && !window.isDestroyed() ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options));
+    try {
+      const done = await installCli(script, { home: app.getPath('home'), path: process.env.PATH ?? '', platform: process.platform });
+      await show({ type: 'info', message: L.installed(done.link), detail: done.onPath ? L.use : `${L.addToPath(dirname(done.link))}\n\n${L.use}` });
+    } catch (e) {
+      await show({ type: 'warning', message: e instanceof CliTaken ? L.taken(e.link) : L.failed, detail: e instanceof CliTaken ? undefined : e instanceof Error ? e.message : String(e) });
+    }
+  };
   backup.start();
   const menuLocale = () => settings.get().locale ?? matchLocale(app.getLocale());
   const buildMenu = () =>
@@ -459,11 +493,38 @@ void app.whenReady().then(async () => {
       openExternal: (url) => void shell.openExternal(url),
       locale: menuLocale(),
       autopilot: { on: autopilotOn(), toggle: () => setAutopilot(!autopilotOn()) },
+      installCli: process.platform === 'win32' ? undefined : () => void installCommand(),
     });
   buildMenu();
   // Terminals belong to the window that shows them (macOS keeps the app running without one).
   const opened = () => createWindow(() => terminals.killAll());
   opened();
+  const placeOpens = async (requests: OpenRequest[]): Promise<OpenTarget[]> => {
+    await indexOpened;
+    const L = mainWords(lang()).cli;
+    const projects = reader!.listProjects().map((p) => p.cwd);
+    return requests.map((request) => {
+      try {
+        const place = openPlace(request, projects);
+        return { projectId: reader!.addProject(place.cwd, basename(place.cwd) || place.cwd), ...place };
+      } catch (e) {
+        return { error: e instanceof OpenError ? (e.reason === 'missing' ? L.missing(e.path) : L.outside(e.path)) : e instanceof Error ? e.message : String(e) };
+      }
+    });
+  };
+  ipcMain.handle(Channels.takeOpenPaths, () => {
+    openListening = true;
+    return placeOpens(opening.splice(0));
+  });
+  openNow = () => {
+    // No window (macOS keeps running without one): the new one takes them when it starts.
+    if (!window || window.isDestroyed()) return opened();
+    window.show();
+    window.focus();
+    if (!openListening) return;
+    const batch = opening.splice(0);
+    if (batch.length) void placeOpens(batch).then((targets) => send(Channels.openPaths, targets));
+  };
   if (reader) void automations.start();
   else onIndexOpen = () => void automations.start();
   app.on('activate', () => {

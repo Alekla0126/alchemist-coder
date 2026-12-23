@@ -9,6 +9,10 @@ files:
   - package.json
 asarUnpack:
   - "**/node_modules/node-pty/**"
+# The `alchemist` command (Install 'alchemist' Command in PATH links to it).
+extraResources:
+  - from: resources/bin
+    to: bin
 npmRebuild: true
 protocols:
   - name: Alchemist Coder

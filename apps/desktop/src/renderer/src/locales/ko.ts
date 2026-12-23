@@ -1011,6 +1011,8 @@ export const ko: Messages = {
   'org.activeN': '진행 중인 과제 {n}개',
   'org.activeN.one': '진행 중인 과제 {n}개',
   'org.agentsN': '에이전트 {n}개',
+  'org.engine': '에이전트 실행 환경',
+  'org.engineMoved': '에이전트 {n}개가 이제 {name}(으)로 실행됩니다. 이미 진행 중인 작업은 그대로입니다.',
   'org.agentsN.one': '에이전트 {n}개',
   'org.deleteAgent': '조직에서 제거',
   'org.deleteAgentTitle': '{name}을(를) 조직에서 제거할까요?',

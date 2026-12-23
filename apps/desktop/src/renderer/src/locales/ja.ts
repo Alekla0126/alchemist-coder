@@ -1011,6 +1011,8 @@ export const ja: Messages = {
   'org.activeN': '進行中の依頼 {n} 件',
   'org.activeN.one': '進行中の依頼 {n} 件',
   'org.agentsN': 'エージェント {n} 個',
+  'org.engine': 'エージェントの実行環境',
+  'org.engineMoved': 'エージェント {n} 個が {name} で動くようになりました。実行中の依頼はそのままです。',
   'org.agentsN.one': 'エージェント {n} 個',
   'org.deleteAgent': '組織から外す',
   'org.deleteAgentTitle': '{name} を組織から外しますか？',

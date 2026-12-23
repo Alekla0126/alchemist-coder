@@ -385,6 +385,30 @@ function soloPrompt(config: BotConfig, task: string, orgName: string, orgInstruc
  * an ordinary agent run. Runs don't survive a restart; teams and configurations do.
  */
 /** A picture you chose (a small image, already resized by the app) or one of the app's own; anything else is dropped. */
+const choiceOf = (v: unknown): AgentChoice | null => {
+  const a = (v ?? {}) as Partial<AgentChoice>;
+  const harnessId = str(a.harnessId, 60);
+  const providerId = str(a.providerId, 120);
+  const model = str(a.model, 120);
+  return harnessId && providerId && model ? { harnessId, providerId, model } : null;
+};
+
+/** What an agent ran on with other CLIs: at most one per CLI, each a whole choice. */
+function enginesOf(v: unknown): Record<string, AgentChoice> | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const entries = Object.entries(v as Record<string, unknown>)
+    .slice(0, 20)
+    .flatMap(([harness, choice]) => {
+      const c = choiceOf(choice);
+      return c && c.harnessId === harness ? [[harness, c] as const] : [];
+    });
+  return entries.length ? Object.fromEntries(entries) : undefined;
+}
+
+/** The model tier an agent's work calls for, read from its model; one on another CLI's model: the coordinator decides (opus), the rest do (sonnet). */
+const tierOf = (c: BotConfig): 'opus' | 'sonnet' | 'haiku' =>
+  /opus|fable/i.test(c.agent.model) ? 'opus' : /haiku/i.test(c.agent.model) ? 'haiku' : /sonnet/i.test(c.agent.model) ? 'sonnet' : c.kind === 'coordinator' ? 'opus' : 'sonnet';
+
 export function avatarOf(v: unknown): string | null {
   if (typeof v !== 'string') return null;
   if (/^emoji:\S{1,16}$/u.test(v)) return v;
@@ -662,6 +686,29 @@ export class BotManager {
     return this.configs.find((c) => c.kind === 'coordinator');
   }
 
+  /**
+   * Moves every agent to one agent CLI. Each keeps its choice on the CLI it leaves, so switching back
+   * gives it its own model again; one new to this CLI gets the model of its tier.
+   */
+  setOrgEngine(input: unknown): BotConfig[] {
+    const e = (input ?? {}) as { harnessId?: unknown; providerId?: unknown; models?: unknown };
+    const harnessId = str(e.harnessId, 60);
+    const providerId = str(e.providerId, 120);
+    const models = (e.models && typeof e.models === 'object' ? e.models : {}) as Record<string, unknown>;
+    const modelFor = (c: BotConfig) => str(models[tierOf(c)], 120) || str(models.default, 120);
+    if (!harnessId || !providerId || !str(models.default, 120)) throw new Error('Choose an agent and a model');
+    for (const c of this.configs) {
+      if (c.agent.harnessId === harnessId && c.agent.providerId === providerId) continue;
+      const back = c.engines?.[harnessId];
+      const next = back?.providerId === providerId ? back : { harnessId, providerId, model: modelFor(c) };
+      const { [harnessId]: _taken, ...rest } = c.engines ?? {};
+      c.engines = { ...rest, [c.agent.harnessId]: c.agent };
+      c.agent = next;
+    }
+    this.write(this.files.configs, this.configs);
+    return this.listConfigs();
+  }
+
   /** The first time: a coordinator with the given agent, and the starter agents. */
   ensureOrg(agentInput: unknown, starters: Record<string, StarterAgent>): BotConfig[] {
     const agent = agentInput as AgentChoice | undefined;
@@ -702,6 +749,9 @@ export class BotManager {
       proposed: c.proposed === true,
       avatar: avatarOf(c.avatar),
     };
+    // Saved from a form that never shows them: the agent keeps what it had on the other CLIs.
+    const engines = 'engines' in c ? enginesOf(c.engines) : this.configs.find((x) => x.id === config.id)?.engines;
+    if (engines) config.engines = engines;
     // A team is one level deep, like the teams themselves: a top-level agent leads, its team reports to it.
     const lead = typeof c.leadId === 'string' ? this.configs.find((x) => x.id === c.leadId) : undefined;
     if (lead && config.kind !== 'coordinator') {

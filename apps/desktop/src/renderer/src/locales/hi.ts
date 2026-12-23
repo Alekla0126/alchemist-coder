@@ -1011,6 +1011,8 @@ export const hi: Messages = {
   'org.activeN': '{n} सक्रिय असाइनमेंट',
   'org.activeN.one': '{n} सक्रिय असाइनमेंट',
   'org.agentsN': '{n} एजेंट',
+  'org.engine': 'एजेंट इस पर चलते हैं',
+  'org.engineMoved': '{n} एजेंट अब {name} पर चलते हैं। पहले से चल रहे काम अपना ही रखते हैं।',
   'org.agentsN.one': '{n} एजेंट',
   'org.deleteAgent': 'संगठन से हटाएँ',
   'org.deleteAgentTitle': '{name} को संगठन से हटाएँ?',

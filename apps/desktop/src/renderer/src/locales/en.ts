@@ -1010,6 +1010,8 @@ export const en = {
   'org.activeN': '{n} active assignments',
   'org.activeN.one': '1 active assignment',
   'org.agentsN': '{n} agents',
+  'org.engine': 'Agents run on',
+  'org.engineMoved': '{n} agents now run on {name}. Assignments already running keep theirs.',
   'org.agentsN.one': '1 agent',
   'org.deleteAgent': 'Remove from organization',
   'org.deleteAgentTitle': 'Remove {name} from the organization?',

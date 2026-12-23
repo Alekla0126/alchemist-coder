@@ -2,7 +2,7 @@ import type { MainWords } from '.';
 
 export const it: MainWords = {
   menu: {
-    settings: 'Impostazioni…', file: 'File', newConversation: 'Nuova conversazione', newProject: 'Nuovo progetto…', openFolder: 'Apri cartella…', newTerminal: 'Nuovo terminale', openProject: 'Apri progetto…', closeTab: 'Chiudi scheda',
+    settings: 'Impostazioni…', file: 'File', newConversation: 'Nuova conversazione', newProject: 'Nuovo progetto…', openFolder: 'Apri cartella…', installCli: 'Installa il comando \'alchemist\' nel PATH', newTerminal: 'Nuovo terminale', openProject: 'Apri progetto…', closeTab: 'Chiudi scheda',
     view: 'Vista', agents: 'Agenti', arena: 'Arena', code: 'Codice', split: 'Diviso', terminal: 'Terminale', history: 'Cronologia', bots: 'Organizzazione', marketing: 'Marketing', board: 'Bacheca', autopilot: 'Pilota automatico', sidebar: 'Mostra/nascondi barra laterale', agentPanel: 'Mostra/nascondi pannello dell’agente',
     palette: 'Riquadro comandi…', search: 'Cerca nelle conversazioni', welcome: 'Benvenuto…', website: 'Sito di Alchemist Coder', issue: 'Segnala un problema', star: 'Metti una stella su GitHub',
   },
@@ -67,6 +67,15 @@ export const it: MainWords = {
       reportText: 'Resoconto del ciclo.',
       end: 'Fine',
     },
+  },
+  cli: {
+    installed: (link: string) => `Il comando alchemist è installato: ${link}`,
+    use: 'Apri file e cartelle dal terminale: alchemist <percorso>, alchemist file.ts:12, o alchemist . per la cartella in cui ti trovi.',
+    addToPath: (dir: string) => `${dir} non è ancora nel tuo PATH. Aggiungi questa riga a ~/.zshrc (o al file della tua shell) e apri un nuovo terminale:\nexport PATH="${dir}:$PATH"`,
+    taken: (link: string) => `${link} esiste già e non è di Alchemist Coder: non è stato cambiato nulla.`,
+    failed: 'Non è stato possibile installare il comando alchemist.',
+    missing: (path: string) => `Non trovato: ${path}`,
+    outside: (path: string) => `Alchemist non apre l’intera cartella home né le cartelle di sistema: ${path}`,
   },
   host: {
     telegramTest: '✓ Alchemist Coder: è così che ti arriveranno gli avvisi delle tue automazioni.',

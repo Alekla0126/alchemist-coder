@@ -4,7 +4,7 @@
  */
 export const en = {
   menu: {
-    settings: 'Settings…', file: 'File', newConversation: 'New Conversation', newProject: 'New Project…', openFolder: 'Open Folder…', newTerminal: 'New Terminal', openProject: 'Open Project…', closeTab: 'Close Tab',
+    settings: 'Settings…', file: 'File', newConversation: 'New Conversation', newProject: 'New Project…', openFolder: 'Open Folder…', installCli: 'Install \'alchemist\' Command in PATH', newTerminal: 'New Terminal', openProject: 'Open Project…', closeTab: 'Close Tab',
     view: 'View', agents: 'Agents', arena: 'Arena', code: 'Code', split: 'Split', terminal: 'Terminal', history: 'History', bots: 'Organization', marketing: 'Marketing', board: 'Board', autopilot: 'Autopilot', sidebar: 'Toggle Sidebar', agentPanel: 'Toggle Agent Panel',
     palette: 'Command Palette…', search: 'Search Conversations', welcome: 'Welcome…', website: 'Alchemist Coder Website', issue: 'Report an Issue', star: 'Star Alchemist Coder on GitHub',
   },
@@ -69,6 +69,15 @@ export const en = {
       reportText: 'Cycle report.',
       end: 'End',
     },
+  },
+  cli: {
+    installed: (link: string) => `The alchemist command is installed: ${link}`,
+    use: 'Open files and folders from a terminal: alchemist <path>, alchemist file.ts:12, or alchemist . for the folder you are in.',
+    addToPath: (dir: string) => `${dir} isn't on your PATH yet. Add this line to ~/.zshrc (or your shell's file) and open a new terminal:\nexport PATH="${dir}:$PATH"`,
+    taken: (link: string) => `${link} already exists and isn't Alchemist Coder's: nothing was changed.`,
+    failed: 'The alchemist command could not be installed.',
+    missing: (path: string) => `Not found: ${path}`,
+    outside: (path: string) => `Alchemist doesn't open your whole home folder or system folders: ${path}`,
   },
   host: {
     telegramTest: "✓ Alchemist Coder: this is how your automations' notices will reach you.",

@@ -1127,6 +1127,8 @@ export const ru: Messages = {
   'org.activeN.few': '{n} активных задания',
   'org.activeN.many': '{n} активных заданий',
   'org.agentsN': '{n} агентов',
+  'org.engine': 'Агенты работают на',
+  'org.engineMoved': '{n} агентов теперь работают на {name}. Уже идущие поручения остаются на своём.',
   'org.agentsN.one': '{n} агент',
   'org.agentsN.few': '{n} агента',
   'org.agentsN.many': '{n} агентов',

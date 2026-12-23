@@ -1011,6 +1011,8 @@ export const ptBR: Messages = {
   'org.activeN': '{n} missões ativas',
   'org.activeN.one': '{n} missão ativa',
   'org.agentsN': '{n} agentes',
+  'org.engine': 'Os agentes usam',
+  'org.engineMoved': '{n} agentes agora usam {name}. As tarefas já em andamento continuam com o seu.',
   'org.agentsN.one': '{n} agente',
   'org.deleteAgent': 'Remover da organização',
   'org.deleteAgentTitle': 'Remover {name} da organização?',

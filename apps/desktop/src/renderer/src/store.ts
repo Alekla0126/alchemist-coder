@@ -4,7 +4,7 @@ import { rosterOf } from './org-roster';
 import { openFolderAsProject, openNewProject } from './components/NewProject';
 import { create } from 'zustand';
 import type { AgentNode, AgentOption, FileDiff, PromptImage, SlashCommand, IndexProgress, PermissionChoice, PlanEntry, ProjectSummary, QuestionAnswer, SearchHit, SessionSummary, ToolState } from '@alchemist-coder/core';
-import type { AgentReview, AppInfo, ArenaTask, AttachmentInput, AutomationState, BotConfig, BotTeam, Locale, Mode, OrgSettings, PlanUsage, RunnerCatalog, RunnerEventMessage, Settings, StartRunRequest } from '@shared/api';
+import type { AgentReview, AppInfo, ArenaTask, AttachmentInput, OpenTarget, AutomationState, BotConfig, BotTeam, Locale, Mode, OrgSettings, PlanUsage, RunnerCatalog, RunnerEventMessage, Settings, StartRunRequest } from '@shared/api';
 import { resolveLocale, translate, type MessageKey } from './i18n';
 import { moveComposerState } from './composer-state';
 import type { ConversationHandoff } from './conversation-handoff';
@@ -17,6 +17,7 @@ import { markViewed } from './attention';
 import { bornConversation, heldConversation, provisionalProjects } from './stay-put';
 import { mergeOrder, readOrder } from './reorder';
 import { changeQueue } from './change-queue';
+import { toast } from './ui';
 
 const api = window.alchemist;
 const CATALOG_KEY = 'alchemist.catalog';
@@ -426,6 +427,8 @@ export const useStore = create<State>((set, get) => ({
     void get().loadAutomations();
     await get().refreshProjects();
     if (wantsRecent(get())) void get().loadRecent();
+    api.onOpenPaths((targets) => void openTargets(targets));
+    void api.takeOpenPaths().then(openTargets);
     const capture = info.capture?.select;
     if (capture) {
       await indexed;
@@ -1106,6 +1109,20 @@ const changes = changeQueue({
 });
 document.addEventListener('visibilitychange', () => changes.wake());
 window.addEventListener('focus', () => changes.wake());
+
+/** What `alchemist <path>` or Finder asked for: each folder as a project, each file in its project's editor. */
+async function openTargets(targets: OpenTarget[]) {
+  for (const t of targets) if ('error' in t) toast(t.error);
+  const places = targets.filter((t) => 'projectId' in t);
+  if (!places.length) return;
+  await useStore.getState().refreshProjects();
+  for (const p of places) {
+    await useStore.getState().openProject(p.projectId);
+    if (p.file) useStore.getState().openFileAt(p.projectId, p.file, p.line, p.column);
+  }
+  const s = useStore.getState();
+  if (!places.at(-1)!.file && !(['agents', 'code', 'split', 'terminal'] as Mode[]).includes(s.settings.mode)) s.setMode('code');
+}
 
 function runAppCommand(command: string) {
   const s = useStore.getState();

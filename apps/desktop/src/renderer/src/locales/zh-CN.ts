@@ -1011,6 +1011,8 @@ export const zhCN: Messages = {
   'org.activeN': '{n} 个进行中的委托',
   'org.activeN.one': '{n} 个进行中的委托',
   'org.agentsN': '{n} 个智能体',
+  'org.engine': '智能体运行于',
+  'org.engineMoved': '{n} 个智能体现在运行于 {name}。已在进行的任务保持不变。',
   'org.agentsN.one': '{n} 个智能体',
   'org.deleteAgent': '从组织中移除',
   'org.deleteAgentTitle': '将 {name} 从组织中移除？',

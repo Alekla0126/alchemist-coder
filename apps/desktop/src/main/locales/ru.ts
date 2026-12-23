@@ -2,7 +2,7 @@ import type { MainWords } from '.';
 
 export const ru: MainWords = {
   menu: {
-    settings: 'Настройки…', file: 'Файл', newConversation: 'Новый чат', newProject: 'Новый проект…', openFolder: 'Открыть папку…', newTerminal: 'Новый терминал', openProject: 'Открыть проект…', closeTab: 'Закрыть вкладку',
+    settings: 'Настройки…', file: 'Файл', newConversation: 'Новый чат', newProject: 'Новый проект…', openFolder: 'Открыть папку…', installCli: 'Установить команду «alchemist» в PATH', newTerminal: 'Новый терминал', openProject: 'Открыть проект…', closeTab: 'Закрыть вкладку',
     view: 'Вид', agents: 'Агенты', arena: 'Арена', code: 'Код', split: 'Разделённый', terminal: 'Терминал', history: 'История', bots: 'Организация', marketing: 'Маркетинг', board: 'Доска', autopilot: 'Автопилот', sidebar: 'Показать или скрыть боковую панель', agentPanel: 'Показать или скрыть панель агента',
     palette: 'Палитра команд…', search: 'Поиск по чатам', welcome: 'Добро пожаловать…', website: 'Сайт Alchemist Coder', issue: 'Сообщить о проблеме', star: 'Поставить звезду на GitHub',
   },
@@ -69,6 +69,15 @@ export const ru: MainWords = {
       reportText: 'Отчёт о цикле.',
       end: 'Конец',
     },
+  },
+  cli: {
+    installed: (link: string) => `Команда alchemist установлена: ${link}`,
+    use: 'Открывайте файлы и папки из терминала: alchemist <путь>, alchemist файл.ts:12 или alchemist . для текущей папки.',
+    addToPath: (dir: string) => `${dir} пока нет в PATH. Добавьте эту строку в ~/.zshrc (или файл вашей оболочки) и откройте новый терминал:\nexport PATH="${dir}:$PATH"`,
+    taken: (link: string) => `${link} уже существует и не принадлежит Alchemist Coder: ничего не изменено.`,
+    failed: 'Не удалось установить команду alchemist.',
+    missing: (path: string) => `Не найдено: ${path}`,
+    outside: (path: string) => `Alchemist не открывает всю домашнюю папку и системные папки: ${path}`,
   },
   host: {
     telegramTest: '✓ Alchemist Coder: так к вам будут приходить уведомления ваших автоматизаций.',

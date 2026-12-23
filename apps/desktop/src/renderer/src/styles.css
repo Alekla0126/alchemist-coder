@@ -2879,6 +2879,7 @@ body { text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; 
 .org-home-head .org-view-nav { margin-left: auto; }
 .org-view-nav { display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap; }
 .org-view-nav > .org-config-entry { border-left: 1px solid var(--line-2); border-radius: 0; padding-left: 12px; }
+.org-engine { display: flex; align-items: center; gap: 6px; }
 .org-config-entry { display: inline-flex; align-items: center; gap: 6px; }
 .org-top-row > .org-config-entry { width: 100%; justify-content: flex-start; margin-top: 4px; }
 .org-chat-fold, .ofc-talk-fold { border: 1px solid var(--line); border-radius: 10px; background: var(--bg-card); min-width: 0; }

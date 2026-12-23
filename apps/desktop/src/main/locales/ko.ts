@@ -2,7 +2,7 @@ import type { MainWords } from '.';
 
 export const ko: MainWords = {
   menu: {
-    settings: '설정…', file: '파일', newConversation: '새 대화', newProject: '새 프로젝트…', openFolder: '폴더 열기…', newTerminal: '새 터미널', openProject: '프로젝트 열기…', closeTab: '탭 닫기',
+    settings: '설정…', file: '파일', newConversation: '새 대화', newProject: '새 프로젝트…', openFolder: '폴더 열기…', installCli: 'PATH에 \'alchemist\' 명령 설치', newTerminal: '새 터미널', openProject: '프로젝트 열기…', closeTab: '탭 닫기',
     view: '보기', agents: '에이전트', arena: '아레나', code: '코드', split: '분할', terminal: '터미널', history: '기록', bots: '조직', marketing: '마케팅', board: '보드', autopilot: '자동 조종', sidebar: '사이드바 표시/숨기기', agentPanel: '에이전트 패널 표시/숨기기',
     palette: '명령 팔레트…', search: '대화 검색', welcome: '시작하기…', website: 'Alchemist Coder 웹사이트', issue: '문제 신고', star: 'GitHub에서 스타 주기',
   },
@@ -67,6 +67,15 @@ export const ko: MainWords = {
       reportText: '사이클 보고서.',
       end: '종료',
     },
+  },
+  cli: {
+    installed: (link: string) => `alchemist 명령이 설치되었습니다: ${link}`,
+    use: '터미널에서 파일과 폴더를 여세요: alchemist <경로>, alchemist file.ts:12, 현재 폴더는 alchemist .',
+    addToPath: (dir: string) => `${dir}이(가) 아직 PATH에 없습니다. 이 줄을 ~/.zshrc(또는 사용하는 셸의 파일)에 추가하고 새 터미널을 여세요:\nexport PATH="${dir}:$PATH"`,
+    taken: (link: string) => `${link}이(가) 이미 있으며 Alchemist Coder의 것이 아닙니다. 아무것도 바꾸지 않았습니다.`,
+    failed: 'alchemist 명령을 설치하지 못했습니다.',
+    missing: (path: string) => `찾을 수 없음: ${path}`,
+    outside: (path: string) => `Alchemist는 홈 폴더 전체나 시스템 폴더를 열지 않습니다: ${path}`,
   },
   host: {
     telegramTest: '✓ Alchemist Coder: 자동화 알림은 이렇게 도착해요.',

@@ -377,6 +377,7 @@ export function registerIpc(deps: IpcDeps): void {
     return deps.bots.seedOrgGroups(deps.starterGroups?.(list) ?? []);
   });
   ipcMain.handle(Channels.ensureOrg, (_e, agent: unknown, starters: unknown) => deps.bots.ensureOrg(agent, cleanStarters(starters)));
+  ipcMain.handle(Channels.setOrgEngine, (_e, engine: unknown) => deps.bots.setOrgEngine(engine));
   ipcMain.handle(Channels.renewStaff, (_e, agent: unknown, starters: unknown, instructions: unknown, apply: unknown) =>
     deps.bots.renewStaff(agent, cleanStarters(starters), typeof instructions === 'string' ? instructions.slice(0, 8000) : '', apply === true),
   );
