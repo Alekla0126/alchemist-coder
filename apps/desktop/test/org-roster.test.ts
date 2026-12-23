@@ -62,13 +62,13 @@ describe("the house staff (The Alchemist Code's)", () => {
     // A vacancy shows as suggested.
     expect(by('Ventas del Estudio').proposed).toBe(true);
     // Another agent keeps its own model: tiers are Claude Code's names.
-    const codexAgent = { harnessId: 'codex', providerId: 'openai', model: 'gpt-5.5' };
-    const catalog = { harnesses: [], providers: [{ id: 'openai', models: [{ id: 'gpt-5.5' }, { id: 'gpt-5.5-mini' }] }, { id: 'anthropic', models: [{ id: 'claude-opus-4-8' }, { id: 'claude-sonnet-5' }, { id: 'claude-haiku-4-5' }] }] } as never;
+    const codexAgent = { harnessId: 'codex', providerId: 'openai', model: 'gpt-6.2-sol' };
+    const catalog = { harnesses: [], providers: [{ id: 'openai', models: [{ id: 'gpt-6.2-sol' }, { id: 'gpt-6-luna' }] }, { id: 'anthropic', models: [{ id: 'claude-fable-5-2' }, { id: 'claude-opus-5-6' }, { id: 'claude-sonnet-5-6' }, { id: 'claude-haiku-5-5' }] }] } as never;
     const codex = setup().bots.ensureOrg(codexAgent, cleanStarters(rosterOf((key) => translate('es', key), tierModels(catalog, codexAgent))));
-    expect(new Set(codex.map((c) => c.agent.model))).toEqual(new Set(['gpt-5.5']));
+    expect(new Set(codex.map((c) => c.agent.model))).toEqual(new Set(['gpt-6.2-sol']));
     // With an API key, a tier is the provider's model of that family.
-    const api = rosterOf((key) => translate('es', key), tierModels(catalog, { harnessId: 'claude-code', providerId: 'anthropic', model: 'claude-sonnet-5' }));
-    expect([api.coordinator!.model, api.coder!.model, api.analyst!.model]).toEqual(['claude-opus-4-8', 'claude-sonnet-5', 'claude-haiku-4-5']);
+    const api = rosterOf((key) => translate('es', key), tierModels(catalog, { harnessId: 'claude-code', providerId: 'anthropic', model: 'claude-sonnet-5-6' }));
+    expect([api.coordinator!.model, api.coder!.model, api.analyst!.model]).toEqual(['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5']);
   });
 
   it('renews an organization to it: says what it would do first, then adds, sets teams and models and drops copies', () => {
