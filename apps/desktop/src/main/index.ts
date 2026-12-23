@@ -414,7 +414,7 @@ void app.whenReady().then(async () => {
     },
   });
   const terminals = new TerminalManager((channel, payload) => send(channel === 'data' ? Channels.terminalData : Channels.terminalExit, payload));
-  const media = new MediaService(workspace, (job) => send(Channels.mediaChanged, job));
+  const media = new MediaService(workspace, (job) => send(Channels.mediaChanged, job), { secrets });
   app.on('before-quit', () => {
     backup.stop();
     bots.flush();
