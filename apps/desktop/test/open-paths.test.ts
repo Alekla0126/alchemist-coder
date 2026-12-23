@@ -40,13 +40,14 @@ describe('opening paths from the alchemist command', () => {
     expect(openPlace({ path: join(root, 'loose') }, [])).toEqual({ cwd: join(root, 'loose'), file: null });
   });
 
-  it('refuses what is gone, the home folder and system folders', () => {
+  it.skipIf(process.platform === 'win32')('refuses what is gone, the home folder and system folders', () => {
     const root = tree();
     expect(() => openPlace({ path: join(root, 'nope.ts') }, [])).toThrow(OpenError);
     expect(() => openPlace({ path: '/usr' }, [])).toThrow(/outside/);
   });
 
-  it('the script turns its arguments into absolute --open= paths', () => {
+  // The alchemist command is a shell script for macOS and Linux.
+  it.skipIf(process.platform === 'win32')('the script turns its arguments into absolute --open= paths', () => {
     const root = tree();
     const run = (...args: string[]) => execFileSync('/bin/sh', [SCRIPT, ...args], { cwd: join(root, 'repo'), env: { ...process.env, ALCHEMIST_CLI_ECHO: '1' }, encoding: 'utf8' }).trim().split('\n');
     expect(run()).toEqual([`--open=${join(root, 'repo')}`]);

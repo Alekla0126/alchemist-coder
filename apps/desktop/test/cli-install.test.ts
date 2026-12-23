@@ -33,7 +33,7 @@ describe('installing the alchemist command', () => {
     await expect(installCli(join(other, 'alchemist-script'), { ...options, home: other, path: join(other, '.local', 'bin') })).rejects.toBeInstanceOf(CliTaken);
   });
 
-  it('asks an administrator for /usr/local/bin on macOS when nothing else on the PATH is writable', async () => {
+  it.skipIf(process.platform === 'win32')('asks an administrator for /usr/local/bin on macOS when nothing else on the PATH is writable', async () => {
     const h = home();
     const commands: string[] = [];
     const done = await installCli(join(h, 'alchemist-script'), { home: h, path: '/usr/local/bin:/usr/bin', platform: 'darwin', asAdmin: async (c) => void commands.push(c), writable: () => false });

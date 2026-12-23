@@ -44,6 +44,10 @@ jobs:
       - name: Package
         working-directory: apps/desktop
         shell: bash
+        # electron-builder skips signing on pull requests; the Mac build is signed ad hoc (no certificate,
+        # no secret), so release previews get the same signature users do and the smoke test checks it.
+        env:
+          CSC_FOR_PULL_REQUEST: 'true'
         run: |
           case "$RUNNER_OS" in
             macOS) pnpm package:mac ;;

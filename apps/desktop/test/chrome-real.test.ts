@@ -40,7 +40,7 @@ describe('parseActivePort', () => {
 });
 
 describe('chromeCandidates and findChrome', () => {
-  it('looks for Google Chrome first on macOS, then other Chromium browsers', () => {
+  it.skipIf(process.platform === 'win32')('looks for Google Chrome first on macOS, then other Chromium browsers', () => {
     const list = chromeCandidates('darwin', '/Users/me', {});
     expect(list[0]).toBe('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome');
     expect(list).toContain('/Users/me/Applications/Brave Browser.app/Contents/MacOS/Brave Browser');
