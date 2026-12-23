@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, memo, useEffect, useState } from 'react';
 import { Icon } from './Icon';
 import { StatusDot } from './StatusDot';
 import { useNow, WorkingOrb } from './WorkingOrb';
@@ -528,7 +528,7 @@ function RenderBlockView({ b, sessionId }: { b: RenderBlock; sessionId: string }
   return <Block block={b.block} sessionId={sessionId} />;
 }
 
-export function TranscriptEntries({ entries, sessionId, isSubagent, who }: { entries: TranscriptEntry[]; sessionId: string; isSubagent: boolean; who?: Speakers }) {
+function TranscriptEntriesView({ entries, sessionId, isSubagent, who }: { entries: TranscriptEntry[]; sessionId: string; isSubagent: boolean; who?: Speakers }) {
   const t = useT();
   const locale = useStore((s) => s.locale);
   const fillComposer = useStore((s) => s.fillComposer);
@@ -612,3 +612,9 @@ export function TranscriptEntries({ entries, sessionId, isSubagent, who }: { ent
     </div>
   );
 }
+
+/** A conversation re-renders when its entries or speakers change, not on every event of a live run around it. */
+export const TranscriptEntries = memo(
+  TranscriptEntriesView,
+  (a, b) => a.entries === b.entries && a.sessionId === b.sessionId && a.isSubagent === b.isSubagent && a.who?.asker === b.who?.asker && a.who?.agent === b.who?.agent && a.who?.you === b.who?.you,
+);
