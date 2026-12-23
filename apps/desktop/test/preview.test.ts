@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { contentType, PREVIEW_CSP, previewUrl, resolveRequest, rootToken } from '../src/main/preview-files';
+import { byteRange, contentType, PREVIEW_CSP, previewUrl, resolveRequest, rootToken } from '../src/main/preview-files';
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'preview-')));
 mkdirSync(join(root, 'site/assets'), { recursive: true });
@@ -49,5 +49,16 @@ describe('preview files', () => {
     expect(PREVIEW_CSP).toContain("connect-src 'none'");
     expect(PREVIEW_CSP).toContain("default-src 'self' data: blob:");
     expect(PREVIEW_CSP).not.toMatch(/https?:|\*/);
+  });
+
+  it('serves videos in the byte ranges <video> asks for', () => {
+    expect(contentType('promo.mp4')).toBe('video/mp4');
+    expect(byteRange('bytes=0-', 1000)).toEqual({ start: 0, end: 999 });
+    expect(byteRange('bytes=100-199', 1000)).toEqual({ start: 100, end: 199 });
+    expect(byteRange('bytes=900-5000', 1000)).toEqual({ start: 900, end: 999 });
+    expect(byteRange('bytes=-200', 1000)).toEqual({ start: 800, end: 999 });
+    expect(byteRange('bytes=1000-', 1000)).toBe('unsatisfiable');
+    expect(byteRange('bytes=0-1,5-9', 1000)).toBeNull();
+    expect(byteRange(null, 1000)).toBeNull();
   });
 });

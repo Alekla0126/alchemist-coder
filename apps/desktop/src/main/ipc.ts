@@ -311,7 +311,8 @@ export function registerIpc(deps: IpcDeps): void {
   ipcMain.handle(Channels.revealPath, (_e, path: unknown) => shell.showItemInFolder(deps.workspace.resolveInside(path)));
   ipcMain.handle(Channels.mediaStatus, () => deps.media.status());
   ipcMain.handle(Channels.mediaStart, (_e, request: unknown) => deps.media.start(request));
-  ipcMain.handle(Channels.mediaStop, () => deps.media.stop());
+  ipcMain.handle(Channels.mediaStop, (_e, target: unknown) => deps.media.stop(target));
+  ipcMain.handle(Channels.mediaCloud, (_e, config: unknown) => deps.media.setCloud(config));
   ipcMain.handle(Channels.mediaList, (_e, cwd: unknown) => deps.media.list(cwd));
   ipcMain.handle(Channels.copyText, (_e, value: unknown) => {
     if (typeof value === 'string' && value.length <= 1_000_000) clipboard.writeText(value);

@@ -210,30 +210,44 @@ export type OpenTarget = { projectId: number; cwd: string; file: string | null; 
 export const MEDIA_SIZES = { square: [1024, 1024], small: [768, 768], portrait: [768, 1344], landscape: [1344, 768] } as const;
 export type MediaSize = keyof typeof MEDIA_SIZES;
 
-/** An image to make on this computer: from a prompt, or an edit of an image in the project. */
+/** On this computer (mflux) or in Alibaba Cloud Model Studio, billed to the user's Alibaba account. */
+export type MediaEngine = 'local' | 'cloud';
+export type MediaKind = 'image' | 'edit' | 'video';
+
+/** Something to make: an image from a prompt, an edit of a project image, or (in the cloud only) a video. */
 export interface MediaRequest {
   cwd: string;
-  kind: 'image' | 'edit';
+  kind: MediaKind;
+  /** Default local; a video always goes to the cloud. */
+  engine?: MediaEngine;
   prompt: string;
   size: MediaSize;
-  /** The image to edit (inside the project). */
+  /** The image to edit, or the video's first frame (inside the project). */
   image?: string;
   seed?: number;
+  video?: import('./media-cloud').MediaVideoOptions;
 }
 
 export interface MediaJob {
   id: string;
   cwd: string;
-  kind: 'image' | 'edit';
+  /** Absent on jobs from before the cloud: local. */
+  engine?: MediaEngine;
+  kind: MediaKind;
   prompt: string;
   size: MediaSize;
-  /** checking: free memory first; downloading: the model's first run fetches it. */
-  state: 'checking' | 'downloading' | 'running' | 'done' | 'failed' | 'stopped';
+  /** checking: free memory first (local) or sending it (cloud); downloading: the model's first run fetches it; queued: waiting its turn in Model Studio. */
+  state: 'checking' | 'downloading' | 'queued' | 'running' | 'done' | 'failed' | 'stopped';
   step?: number;
   steps?: number;
   output?: string;
-  /** `low-memory:<percent free>` when it didn't start (or was stopped) to keep the Mac responsive. */
+  /** `low-memory:<percent free>` when it didn't start (or was stopped) to keep the Mac responsive; `cloud-key`, `cloud-free-tier`, `cloud-timeout` from Model Studio. */
   error?: string;
+  /** Cloud: the model, the price estimated before starting (USD) and Model Studio's task (videos). */
+  model?: string;
+  costUsd?: number;
+  taskId?: string;
+  video?: import('./media-cloud').MediaVideoOptions;
   startedAt: number;
   finishedAt?: number;
 }
@@ -246,6 +260,9 @@ export interface MediaItem {
   bytes: number;
   modifiedAt: number;
   prompt: string | null;
+  /** From the sidecar of what Media made in the cloud. */
+  model?: string;
+  costUsd?: number;
 }
 
 export interface MediaStatus {
@@ -259,7 +276,11 @@ export interface MediaStatus {
   minFree: number;
   /** Enough memory for Wan 2.2's video models (32 GB or more). */
   video: boolean;
+  /** The latest job of either engine (one local and one cloud job can run together). */
   job: MediaJob | null;
+  jobs: Record<MediaEngine, MediaJob | null>;
+  /** A Model Studio key is saved (in the system keychain); `host` is the workspace's API host, null for the DashScope domain. */
+  cloud: { configured: boolean; host: string | null };
 }
 
 export interface AppInfo {
@@ -1206,9 +1227,12 @@ export interface AlchemistApi {
   takeOpenPaths(): Promise<OpenTarget[]>;
   onOpenPaths(listener: (targets: OpenTarget[]) => void): () => void;
   mediaStatus(): Promise<MediaStatus>;
-  /** Starts one local generation (one at a time); its progress comes through onMediaChanged. */
+  /** Starts a generation (one local and one cloud at a time); its progress comes through onMediaChanged. */
   mediaStart(request: MediaRequest): Promise<MediaJob>;
-  mediaStop(): Promise<MediaJob | null>;
+  /** Stops a job (its id or engine; all when omitted). A cloud job only stops being waited for: Model Studio can't cancel it. */
+  mediaStop(target?: string): Promise<MediaJob | null>;
+  /** Saves the Model Studio API key and optional workspace host in the system keychain (null forgets both). */
+  mediaCloud(config: { key?: string; host?: string | null } | null): Promise<MediaStatus['cloud']>;
   mediaList(cwd: string): Promise<MediaItem[]>;
   onMediaChanged(listener: (job: MediaJob) => void): () => void;
   /** Subscription plans and recent usage (Claude, Codex) from local data; `refresh` skips the one-minute cache. */
@@ -1456,6 +1480,7 @@ export const Channels = {
   mediaStop: 'media:stop',
   mediaList: 'media:list',
   mediaChanged: 'media:changed',
+  mediaCloud: 'media:cloud',
   reviews: 'reviews:list',
   reviewFile: 'reviews:file',
   reviewKeep: 'reviews:keep',
