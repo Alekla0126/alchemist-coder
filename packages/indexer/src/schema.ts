@@ -92,6 +92,9 @@ CREATE TABLE IF NOT EXISTS indexed_file (
 );
 CREATE INDEX IF NOT EXISTS indexed_file_by_session ON indexed_file(session_id);
 
+-- Where each big transcript was left (claude.ts, codex.ts), so the next launch reads only what was appended.
+CREATE TABLE IF NOT EXISTS read_state (path TEXT PRIMARY KEY, ino INTEGER NOT NULL, mtime INTEGER NOT NULL, size INTEGER NOT NULL, state TEXT NOT NULL);
+
 -- The user's own organisation. Never derived from disk, never deleted by re-indexing.
 CREATE TABLE IF NOT EXISTS folder (id INTEGER PRIMARY KEY, name TEXT NOT NULL, parent_id INTEGER);
 CREATE TABLE IF NOT EXISTS tag (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, color TEXT);
@@ -130,11 +133,11 @@ export function migrate(db: DatabaseSync): void {
   db.exec(DDL);
   const columns = db.prepare('PRAGMA table_info(session)').all() as Array<{ name: string }>;
   if (!columns.some((c) => c.name === 'has_prompt')) {
-    db.exec('ALTER TABLE session ADD COLUMN has_prompt INTEGER NOT NULL DEFAULT 1; DELETE FROM indexed_file;');
+    db.exec('ALTER TABLE session ADD COLUMN has_prompt INTEGER NOT NULL DEFAULT 1; DELETE FROM indexed_file; DELETE FROM read_state;');
   }
   // How full the context was on the last reply, and the files it edited: every file is read again to fill them in.
   if (!columns.some((c) => c.name === 'context_tokens')) {
-    db.exec("ALTER TABLE session ADD COLUMN context_tokens INTEGER NOT NULL DEFAULT 0; ALTER TABLE session ADD COLUMN context_window INTEGER; ALTER TABLE session ADD COLUMN edited_files TEXT NOT NULL DEFAULT '[]'; DELETE FROM indexed_file;");
+    db.exec("ALTER TABLE session ADD COLUMN context_tokens INTEGER NOT NULL DEFAULT 0; ALTER TABLE session ADD COLUMN context_window INTEGER; ALTER TABLE session ADD COLUMN edited_files TEXT NOT NULL DEFAULT '[]'; DELETE FROM indexed_file; DELETE FROM read_state;");
   }
   // Folders the user opened or created in the app: listed as projects before their first conversation.
   const projectColumns = db.prepare('PRAGMA table_info(project)').all() as Array<{ name: string }>;

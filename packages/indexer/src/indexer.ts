@@ -8,10 +8,15 @@ import { readCodexFile, type CodexProgress } from './codex.ts';
 import { geminiProjectRoot, grokSessionInfo, parseGeminiFile, parseGrokFile } from './acp-sources.ts';
 import { kimiSessionDir, kimiSessionId, kimiSessionInfo, parseKimiFile } from './kimi-sources.ts';
 import { migrate } from './schema.ts';
+import { loadReadState, saveReadState } from './read-state.ts';
 import type { FileSummary } from './summary.ts';
 
 /** A transcript file still being written within this window counts as live. */
 export const RECENT_MS = 90_000;
+/** Transcripts at least this big have where they were left saved, so a restart doesn't read them whole again. */
+const SAVE_STATE_BYTES = 1024 * 1024;
+/** How often that's saved while transcripts grow (and once after the index is up to date). */
+const SAVE_STATE_MS = 60_000;
 /** The fallback poll stats files written within this window every time, the others every FULL_POLL-th time. */
 const HOT_MS = 10 * 60_000;
 const FULL_POLL = 5;
@@ -39,6 +44,8 @@ export interface IndexerOptions {
   codexRoot?: string;
   now?: () => number;
   onError?: (error: unknown, context: string) => void;
+  /** Transcripts from this size on have where they were left saved for the next launch (default 1 MB). */
+  saveStateBytes?: number;
 }
 
 export interface SessionFile {
@@ -69,6 +76,8 @@ interface ParsedFile {
   changed: boolean;
   /** Its rows are only the ones appended since the last read; the earlier ones are already stored. */
   appended?: boolean;
+  /** Where an appended read started: rows from here on are replaced (a saved state may be older than the rows). */
+  from?: number;
   /** Where a Claude or Codex transcript was left, to read only what's appended next time. */
   progress?: ClaudeProgress | CodexProgress;
   ino?: number;
@@ -139,6 +148,9 @@ export class Indexer {
   private readonly now: () => number;
   private readonly onError: (error: unknown, context: string) => void;
   private readonly cache = new Map<string, ParsedFile>();
+  /** Big transcripts read since their state was last saved. */
+  private readonly unsaved = new Set<string>();
+  private readonly saveStateBytes: number;
   private readonly watchers: FSWatcher[] = [];
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly pollers: Array<ReturnType<typeof setInterval>> = [];
@@ -156,6 +168,7 @@ export class Indexer {
     this.kimiLegacyRoot = options.kimiLegacyRoot ?? join(homedir(), '.kimi', 'sessions');
     this.now = options.now ?? Date.now;
     this.onError = options.onError ?? (() => {});
+    this.saveStateBytes = options.saveStateBytes ?? SAVE_STATE_BYTES;
     const db = this.db;
     this.stmt = {
       project: db.prepare('INSERT INTO project(cwd, name) VALUES (?, ?) ON CONFLICT(cwd) DO UPDATE SET name = excluded.name RETURNING id'),
@@ -172,6 +185,9 @@ export class Indexer {
       message: db.prepare('INSERT INTO message (session_id, agent_id, key, role, ts, byte_offset, byte_length, text) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
       file: db.prepare('INSERT OR REPLACE INTO indexed_file (path, session_id, agent_id, mtime, size) VALUES (?, ?, ?, ?, ?)'),
       knownFiles: db.prepare('SELECT path, session_id, mtime, size FROM indexed_file'),
+      trimMessages: db.prepare('DELETE FROM message WHERE session_id = ? AND agent_id = ? AND byte_offset >= ?'),
+      readState: db.prepare('SELECT ino, mtime, size, state FROM read_state WHERE path = ?'),
+      saveState: db.prepare('INSERT OR REPLACE INTO read_state (path, ino, mtime, size, state) VALUES (?, ?, ?, ?, ?)'),
       sessionIds: db.prepare('SELECT id FROM session'),
     };
   }
@@ -389,6 +405,7 @@ export class Indexer {
         removed++;
       }
     }
+    this.saveProgress();
     onProgress?.({ phase: 'ready', done: tasks.length, total: tasks.length });
     return { indexed, skipped, removed };
   }
@@ -410,16 +427,25 @@ export class Indexer {
     // indexAll checks Kimi's state.json too; a watcher can ask for a state-only refresh directly.
     if (!metaPath && cached && cached.mtime === mtime && cached.size === st.size) return { ...cached, changed: false };
     if (source === 'claude-code' || source === 'codex') {
-      // A live transcript only grows: read what was appended, not the whole file again.
+      // A live transcript only grows: read what was appended, not the whole file again (after a restart,
+      // from where the last launch left it).
       const grew = !!cached?.progress && cached.ino === st.ino && st.size > cached.size;
-      const from = grew ? cached!.progress : undefined;
+      const saved = cached ? undefined : this.savedProgress(path, source, st, mtime);
+      // Not touched since the last launch: its totals as they were, nothing to read.
+      if (saved?.same) {
+        const summary = { ...saved.progress.summary, rows: [] };
+        this.cache.set(path, { summary, mtime, size: st.size, changed: false, progress: saved.progress, ino: st.ino });
+        return { summary, mtime, size: st.size, changed: false };
+      }
+      const from = grew ? cached!.progress : saved?.progress;
       const progress = source === 'codex' ? readCodexFile(path, from as CodexProgress | undefined) : readClaudeFile(path, from as ClaudeProgress | undefined);
       const summary = progress.summary;
       // A Codex rollout can need reading whole again (see readCodexFile): its rows then replace the stored ones.
-      const appended = grew && !('from' in progress && progress.from === 0);
-      const parsed = { summary: { ...summary }, mtime, size: st.size, changed: true, appended };
+      const appended = !!from && progress.from > 0;
+      const parsed = { summary: { ...summary }, mtime, size: st.size, changed: true, appended, from: progress.from };
       summary.rows = [];
       this.cache.set(path, { summary, mtime, size: st.size, changed: false, progress, ino: st.ino });
+      if (st.size >= this.saveStateBytes) this.unsaved.add(path);
       return parsed;
     }
     const summary =
@@ -432,6 +458,35 @@ export class Indexer {
     // Rows are written to the database; the cache keeps only what the agent tree needs.
     this.cache.set(path, { ...parsed, summary: { ...summary, rows: [] } });
     return parsed;
+  }
+
+  /** Where the last launch left a transcript that only grew since (`same`: untouched since). */
+  private savedProgress(path: string, source: Source, st: { ino: number; size: number }, mtime: number): { progress: ClaudeProgress | CodexProgress; same: boolean } | undefined {
+    const row = this.stmt.readState!.get(path) as { ino: number; mtime: number; size: number; state: string } | undefined;
+    if (!row || row.ino !== st.ino || st.size < row.size) return undefined;
+    const same = st.size === row.size;
+    if (same && mtime !== row.mtime) return undefined;
+    const saved = loadReadState(row.state);
+    return saved && saved.kind === (source === 'codex' ? 'codex' : 'claude') && saved.progress.resumeAt <= st.size ? { progress: saved.progress, same } : undefined;
+  }
+
+  /** Saves where the big transcripts read lately were left, so the next launch reads only what's appended. */
+  saveProgress(): void {
+    if (!this.unsaved.size) return;
+    this.db.exec('BEGIN');
+    try {
+      for (const path of this.unsaved) {
+        const c = this.cache.get(path);
+        if (!c?.progress || c.ino == null) continue;
+        const state = 'replies' in c.progress ? saveReadState({ kind: 'claude', progress: c.progress }) : saveReadState({ kind: 'codex', progress: c.progress });
+        this.stmt.saveState!.run(path, c.ino, c.mtime, c.size, state);
+      }
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      this.onError(error, 'read state');
+    }
+    this.unsaved.clear();
   }
 
   /** Re-indexes one conversation (main transcript + subagents). Returns the session id. */
@@ -548,6 +603,7 @@ export class Indexer {
       for (const f of files) {
         if (f.parsed.changed) {
           if (!f.parsed.appended) this.stmt.deleteMessages!.run(sessionId, f.agentId);
+          else this.stmt.trimMessages!.run(sessionId, f.agentId, f.parsed.from ?? 0);
           for (const r of f.parsed.summary.rows) {
             this.stmt.message!.run(sessionId, f.agentId, r.key, r.role, r.ts, r.offset, r.length, r.text);
           }
@@ -573,6 +629,7 @@ export class Indexer {
     try {
       this.db.prepare('DELETE FROM message WHERE session_id = ?').run(sessionId);
       this.db.prepare('DELETE FROM agent WHERE session_id = ?').run(sessionId);
+      this.db.prepare('DELETE FROM read_state WHERE path IN (SELECT path FROM indexed_file WHERE session_id = ?)').run(sessionId);
       this.db.prepare('DELETE FROM indexed_file WHERE session_id = ?').run(sessionId);
       this.db.prepare('DELETE FROM session WHERE id = ?').run(sessionId);
       this.db.exec('COMMIT');
@@ -753,12 +810,16 @@ export class Indexer {
     }, codexPollMs);
     poll.unref();
     this.pollers.push(poll);
+    const save = setInterval(() => this.saveProgress(), SAVE_STATE_MS);
+    save.unref();
+    this.pollers.push(save);
   }
 
   close(): void {
     for (const w of this.watchers) w.close();
     for (const t of this.timers.values()) clearTimeout(t);
     for (const p of this.pollers) clearInterval(p);
+    this.saveProgress();
     this.db.close();
   }
 }

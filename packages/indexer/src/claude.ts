@@ -43,6 +43,8 @@ export interface ClaudeProgress {
   summary: FileSummary;
   /** Byte where the next read starts: after the last whole line. */
   resumeAt: number;
+  /** Where the last read started (its rows are the ones from here on). */
+  from: number;
   models: Set<string>;
   /** The latest replies by message id: records still to come can raise their counts. */
   replies: Map<string, { model: string | null; usage: TokenUsage }>;
@@ -63,7 +65,8 @@ export function parseClaudeFile(path: string): FileSummary {
  * only grow while an agent works, so a live one is read a few lines at a time instead of whole.
  */
 export function readClaudeFile(path: string, progress?: ClaudeProgress): ClaudeProgress {
-  const p = progress ?? { summary: newSummary(), resumeAt: 0, models: new Set<string>(), replies: new Map(), counted: { usage: emptyUsage(), costUsd: null } };
+  const p = progress ?? { summary: newSummary(), resumeAt: 0, from: 0, models: new Set<string>(), replies: new Map(), counted: { usage: emptyUsage(), costUsd: null } };
+  p.from = p.resumeAt;
   const s = p.summary;
   const { models, replies } = p;
   s.rows = [];
