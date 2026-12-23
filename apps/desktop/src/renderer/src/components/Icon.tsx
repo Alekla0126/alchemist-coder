@@ -146,6 +146,13 @@ const PATHS = {
     </>
   ),
   marketing: <path d="M4.5 10v4h3l6.5 4.5v-13L7.5 10zM17.5 9.5a3.5 3.5 0 0 1 0 5" />,
+  media: (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+      <circle cx="9" cy="10" r="1.75" />
+      <path d="m20.5 16-4.5-4.5-9 8" />
+    </>
+  ),
   board: (
     <>
       <rect x="3.5" y="4.5" width="4.5" height="12" rx="1.2" />

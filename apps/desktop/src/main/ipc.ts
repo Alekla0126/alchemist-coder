@@ -30,6 +30,7 @@ import type { AutomationHost } from './automation-host';
 import { listSubagents } from './subagents';
 import { gitAction, gitOverview } from './git-overview';
 import { showAttention } from './dock';
+import type { MediaService } from './media';
 
 const text = (value: unknown, name: string, max = 512): string => {
   if (typeof value !== 'string' || value.length === 0 || value.length > max) throw new Error(`Invalid ${name}`);
@@ -71,6 +72,7 @@ export interface IpcDeps {
   exportSession: (sessionId: string, format: ExportFormat) => Promise<string | null>;
   workspace: Workspace;
   terminals: TerminalManager;
+  media: MediaService;
   voice: Voice;
   /** The app's data folder. */
   dataDir: string;
@@ -304,6 +306,10 @@ export function registerIpc(deps: IpcDeps): void {
   ipcMain.handle(Channels.showMenu, (e, items: unknown) => showMenu(e.sender, items));
   // Reveal (never open) and only paths inside your projects.
   ipcMain.handle(Channels.revealPath, (_e, path: unknown) => shell.showItemInFolder(deps.workspace.resolveInside(path)));
+  ipcMain.handle(Channels.mediaStatus, () => deps.media.status());
+  ipcMain.handle(Channels.mediaStart, (_e, request: unknown) => deps.media.start(request));
+  ipcMain.handle(Channels.mediaStop, () => deps.media.stop());
+  ipcMain.handle(Channels.mediaList, (_e, cwd: unknown) => deps.media.list(cwd));
   ipcMain.handle(Channels.copyText, (_e, value: unknown) => {
     if (typeof value === 'string' && value.length <= 1_000_000) clipboard.writeText(value);
   });

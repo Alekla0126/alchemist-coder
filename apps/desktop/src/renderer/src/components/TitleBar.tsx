@@ -9,11 +9,11 @@ import { Icon, type IconName } from './Icon';
 import { openBrowser, toggleBrowser, toggleSidebar, toggleSplitSide, useLayout, useViewport } from '../layout';
 import { openMenu } from '../ui';
 
-const MODES: Mode[] = ['agents', 'research', 'code', 'split', 'terminal', 'history', 'bots', 'marketing', 'board'];
+const MODES: Mode[] = ['agents', 'research', 'code', 'split', 'terminal', 'history', 'bots', 'marketing', 'board', 'media'];
 /** Modes with a sidebar the title bar button can fold. */
 export const WITH_SIDEBAR = new Set<Mode>(['agents', 'code', 'split', 'terminal', 'bots']);
-export const MODE_ICON: Record<Mode, IconName> = { agents: 'agents', research: 'search', code: 'code', split: 'split', terminal: 'terminal', history: 'history', bots: 'bots', marketing: 'marketing', board: 'board' };
-const shortcut = (m: Mode) => keys(`⌘${MODES.indexOf(m) + 1}`);
+export const MODE_ICON: Record<Mode, IconName> = { agents: 'agents', research: 'search', code: 'code', split: 'split', terminal: 'terminal', history: 'history', bots: 'bots', marketing: 'marketing', board: 'board', media: 'media' };
+const shortcut = (m: Mode) => (MODES.indexOf(m) < 9 ? keys(`⌘${MODES.indexOf(m) + 1}`) : null);
 const FITS = ['full', 'active', 'icons'] as const;
 /** The project name keeps at least this much next to the modes. */
 const CRUMB_MIN = 120;
@@ -245,7 +245,7 @@ export function TitleBar() {
       </div>
       <nav className={`modes fit-${fit === 'menu' ? 'icons' : fit}`} aria-label="Modes">
         {MODES.map((m) => (
-          <button key={m} className={m === mode ? 'on' : ''} onClick={() => setMode(m)} title={`${t(`mode.${m}`)} (${shortcut(m)})`} aria-current={m === mode ? 'page' : undefined}>
+          <button key={m} className={m === mode ? 'on' : ''} onClick={() => setMode(m)} title={shortcut(m) ? `${t(`mode.${m}`)} (${shortcut(m)})` : t(`mode.${m}`)} aria-current={m === mode ? 'page' : undefined}>
             <Icon name={MODE_ICON[m]} size={15} className="m-ic" />
             <span className="m-label">{t(`mode.${m}`)}</span>
           </button>

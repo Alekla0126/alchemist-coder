@@ -77,6 +77,7 @@ export function appMenu(
         { label: L.bots, accelerator: 'CmdOrCtrl+7', click: cmd('mode:bots') },
         { label: L.marketing, accelerator: 'CmdOrCtrl+8', click: cmd('mode:marketing') },
         { label: L.board, accelerator: 'CmdOrCtrl+9', click: cmd('mode:board') },
+        { label: L.media, click: cmd('mode:media') },
         { type: 'separator' },
         { label: L.sidebar, accelerator: 'CmdOrCtrl+B', click: cmd('toggle-sidebar') },
         { label: L.agentPanel, accelerator: 'CmdOrCtrl+Alt+B', click: cmd('toggle-agent-panel') },

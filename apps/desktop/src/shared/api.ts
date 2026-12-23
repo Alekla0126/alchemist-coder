@@ -3,7 +3,7 @@ import type { ExternalBrowserId } from './external-browsers';
 
 export type { PermissionMode };
 
-export type Mode = 'agents' | 'research' | 'bots' | 'code' | 'split' | 'terminal' | 'history' | 'marketing' | 'board';
+export type Mode = 'agents' | 'research' | 'bots' | 'code' | 'split' | 'terminal' | 'history' | 'marketing' | 'board' | 'media';
 
 /** Marketing mode: where a piece goes. */
 export type MarketingChannel = 'x' | 'thread' | 'instagram' | 'linkedin' | 'tiktok' | 'email' | 'landing' | 'blog' | 'appstore' | 'play' | 'seo';

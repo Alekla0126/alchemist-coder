@@ -1014,7 +1014,7 @@ export const useStore = create<State>((set, get) => ({
   },
 }));
 
-const MODES: Mode[] = ['agents', 'research', 'bots', 'code', 'split', 'terminal', 'history', 'marketing', 'board'];
+const MODES: Mode[] = ['agents', 'research', 'bots', 'code', 'split', 'terminal', 'history', 'marketing', 'board', 'media'];
 
 /** Menu bar commands. */
 /** The all-projects list, the Recent list and the board show the latest conversations. */

@@ -4,6 +4,7 @@ import { AgentPanel } from './components/AgentPanel';
 import { ResearchView } from './components/Research';
 import { OrgNavigationRail, OrgSidebar, OrgView } from './components/Org';
 import { MarketingView } from './components/Marketing';
+import { MediaView } from './components/Media';
 import { HistoryView } from './components/HistoryView';
 import { ProjectPicker } from './components/ProjectPicker';
 import { NewProjectDialog } from './components/NewProject';
@@ -198,6 +199,12 @@ export function App() {
               </PanelBoundary>
             </main>
           </>
+        ) : mode === 'media' ? (
+          <main className="center center-media">
+            <PanelBoundary label="Media">
+              <MediaView key={activeCwd} />
+            </PanelBoundary>
+          </main>
         ) : mode === 'research' ? (
           <main className="center center-research">
             <PanelBoundary label="Research">

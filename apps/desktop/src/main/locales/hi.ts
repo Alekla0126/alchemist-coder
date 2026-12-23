@@ -3,7 +3,7 @@ import type { MainWords } from '.';
 export const hi: MainWords = {
   menu: {
     settings: 'सेटिंग्स…', file: 'फ़ाइल', newConversation: 'नई बातचीत', newProject: 'नया प्रोजेक्ट…', openFolder: 'फ़ोल्डर खोलें…', installCli: 'PATH में \'alchemist\' कमांड इंस्टॉल करें', newTerminal: 'नया टर्मिनल', openProject: 'प्रोजेक्ट खोलें…', closeTab: 'टैब बंद करें',
-    view: 'व्यू', agents: 'एजेंट', research: 'अनुसंधान', code: 'कोड', split: 'स्प्लिट', terminal: 'टर्मिनल', history: 'इतिहास', bots: 'संगठन', marketing: 'मार्केटिंग', board: 'बोर्ड', autopilot: 'ऑटोपायलट', sidebar: 'साइडबार दिखाएँ/छिपाएँ', agentPanel: 'एजेंट पैनल दिखाएँ/छिपाएँ',
+    view: 'व्यू', agents: 'एजेंट', research: 'अनुसंधान', code: 'कोड', split: 'स्प्लिट', terminal: 'टर्मिनल', history: 'इतिहास', bots: 'संगठन', marketing: 'मार्केटिंग', board: 'बोर्ड', media: 'मीडिया', autopilot: 'ऑटोपायलट', sidebar: 'साइडबार दिखाएँ/छिपाएँ', agentPanel: 'एजेंट पैनल दिखाएँ/छिपाएँ',
     palette: 'कमांड पैलेट…', search: 'बातचीत खोजें', welcome: 'स्वागत…', website: 'Alchemist Coder वेबसाइट', issue: 'समस्या रिपोर्ट करें', star: 'GitHub पर स्टार दें',
   },
   autopilot: {

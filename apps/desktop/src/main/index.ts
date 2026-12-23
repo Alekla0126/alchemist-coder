@@ -36,6 +36,7 @@ import { checkoutLink, loadPersonalModule, loadProModule } from './extensions';
 import { ProAccountFlow } from './pro-account';
 import { OpenError, openPlace, openRequests, type OpenRequest } from './open-paths';
 import { CliTaken, installCli } from './cli-install';
+import { MediaService } from './media';
 import workerPath from './indexer-worker?modulePath';
 
 registerPreviewScheme();
@@ -405,6 +406,7 @@ void app.whenReady().then(async () => {
     },
   });
   const terminals = new TerminalManager((channel, payload) => send(channel === 'data' ? Channels.terminalData : Channels.terminalExit, payload));
+  const media = new MediaService(workspace, (job) => send(Channels.mediaChanged, job));
   app.on('before-quit', () => {
     backup.stop();
     bots.flush();
@@ -412,6 +414,7 @@ void app.whenReady().then(async () => {
     automations.stop();
     runner.stopAll();
     terminals.killAll();
+    media.dispose();
     browser.stop();
   });
   // On Autopilot an agent at work keeps the Mac from sleeping (the screen still may), so the day's work goes on.
@@ -445,7 +448,7 @@ void app.whenReady().then(async () => {
     if ('autopilot' in patch) autopilotChanged();
     else if ('locale' in patch) buildMenu();
   };
-  registerIpc({ info: appInfo, bots, starterGroups, settings, onSettingsChanged, reader: () => reader, progress: () => progress, onRendered: () => void capture(), runner, preview, hub, backup, reviews, usage, exportSession: (id, format) => (reader ? exportSession(window, reader, id, format) : Promise.reject(new Error('The index is still loading'))), workspace, terminals, voice: new Voice(secrets, userData), dataDir: userData, board, automations, browser, proActivate: pro?.activate ? (code) => pro.activate!({ userData }, code) : undefined, proAccountStart: async () => {
+  registerIpc({ info: appInfo, bots, starterGroups, settings, onSettingsChanged, reader: () => reader, progress: () => progress, onRendered: () => void capture(), runner, preview, hub, backup, reviews, usage, exportSession: (id, format) => (reader ? exportSession(window, reader, id, format) : Promise.reject(new Error('The index is still loading'))), workspace, terminals, media, voice: new Voice(secrets, userData), dataDir: userData, board, automations, browser, proActivate: pro?.activate ? (code) => pro.activate!({ userData }, code) : undefined, proAccountStart: async () => {
     const url = proAccount?.start();
     if (!url) return false;
     await shell.openExternal(url);
