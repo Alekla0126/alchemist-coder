@@ -37,6 +37,7 @@ import { ProAccountFlow } from './pro-account';
 import { OpenError, openPlace, openRequests, type OpenRequest } from './open-paths';
 import { CliTaken, installCli } from './cli-install';
 import { MediaService } from './media';
+import { CampaignPublisher } from './campaign-publisher';
 import workerPath from './indexer-worker?modulePath';
 import { mark, watchMemory } from './perf';
 
@@ -388,6 +389,15 @@ void app.whenReady().then(async () => {
     pilotFor,
   );
   await bots.start();
+  // Campaigns that publish on their own: due pieces go to the organization, and the window hears of it.
+  const publisher = new CampaignPublisher({
+    projects: () => reader?.listProjects().map((p) => p.cwd) ?? [],
+    configs: () => bots.listConfigs(),
+    startSolo: (request) => bots.startSolo(request),
+    changed: (root) => send(Channels.marketingChanged, root),
+  });
+  bots.watch((team) => publisher.onTeam(team));
+  bots.onMarketing((root) => send(Channels.marketingChanged, root));
   // The built-in browser: one page view over its pane, and tools any agent run can drive it with.
   const browser = new BrowserHost(() => window, { command: process.execPath, script: writeBrowserBridge(userData) }, (state) => send(Channels.browserChanged, state));
   await browser.start();
@@ -423,6 +433,7 @@ void app.whenReady().then(async () => {
     runner.stopAll();
     terminals.killAll();
     media.dispose();
+    publisher.stop();
     browser.stop();
   });
   // On Autopilot an agent at work keeps the Mac from sleeping (the screen still may), so the day's work goes on.
@@ -518,8 +529,8 @@ void app.whenReady().then(async () => {
     const batch = opening.splice(0);
     if (batch.length) void placeOpens(batch).then((targets) => send(Channels.openPaths, targets));
   };
-  if (reader) void automations.start();
-  else onIndexOpen = () => void automations.start();
+  if (reader) (void automations.start(), publisher.start());
+  else onIndexOpen = () => (void automations.start(), publisher.start());
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) opened();
   });

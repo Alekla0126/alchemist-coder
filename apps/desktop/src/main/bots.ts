@@ -1,11 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { dirname, isAbsolute, join, normalize, relative } from 'node:path';
 import { commitAll, createWorktree, git, headCommit, listChanges, repoRoot } from '@alchemist-coder/git';
 import type { Autopilot, SessionMcpServer } from '@alchemist-coder/core';
 import { ABOUT_MAX, type AgentChoice, type BotConfig, type RosterChange, type StarterAgent, type BotMember, type BotStatus, type BotTeam, type OrgGroup, type OrgLesson, type OrgSettings, type PermissionMode, type PlannedBot, type RunnerEventMessage, type StartTeamRequest, type TeamEventKind, type TeamOrigin, type TeamPlan } from '../shared/api';
 import type { RunnerManager } from './runner';
+import { CHANNELS, loadMarketing, saveMarketing } from './marketing';
 
 /** Coordinator (0), the bots it creates (1), and theirs (2). */
 export const MAX_DEPTH = 2;
@@ -159,6 +160,38 @@ const TOOLS: Record<string, ToolDef> = {
 
 /** The tools only the coordinator gets: the plan and the end of the assignment. */
 const COORDINATOR_TOOLS = new Set(['propose_plan', 'wait_for_plan', 'finish_team']);
+
+/** The company's content library (Marketing › Campaigns), for whoever makes or publishes its pieces. */
+const CAMPAIGN_TOOLS: ToolDef[] = [
+  {
+    name: 'campaign_list',
+    description: "The project's marketing campaigns: id, name, goal, channels, dates and how many pieces each has by status. Use it to file what you make under the right campaign.",
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'campaign_add_piece',
+    description:
+      "Files a piece you made for a campaign in the company's content library, where the user reviews it: a copy for one channel (title and text exactly as it would be posted) with the images or videos that go with it — files you saved under the project's marketing/ folder (e.g. marketing/media/…). It starts as a draft for the user to approve; you never publish it from here. Returns its id.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        campaign: { type: 'string', description: 'Campaign id (campaign_list)' },
+        channel: { type: 'string', enum: CHANNELS },
+        title: { type: 'string', description: 'A short name for the piece' },
+        body: { type: 'string', description: 'The copy as it will be posted; for a thread, posts separated by a line with ---' },
+        media: { type: 'array', items: { type: 'string' }, description: 'Files under marketing/ that go with it' },
+        date: { type: 'string', description: 'Suggested date, YYYY-MM-DD' },
+      },
+      required: ['campaign', 'channel', 'title', 'body'],
+    },
+  },
+  {
+    name: 'campaign_piece_published',
+    description: "Only after you were asked to publish a piece: marks it published with the post's address, or records why it couldn't go out (error).",
+    inputSchema: { type: 'object', properties: { piece: { type: 'string' }, url: { type: 'string' }, error: { type: 'string' } }, required: ['piece'] },
+  },
+];
+for (const tool of CAMPAIGN_TOOLS) TOOLS[tool.name] = tool;
 
 /** What the coordinator is told about your answer to its plan. */
 function planAnswer(plan: TeamPlan, byAutopilot = false): string {
@@ -1108,6 +1141,67 @@ export class BotManager {
     for (const fn of this.watchers) fn(structuredClone(team));
   }
 
+  private readonly marketingWatchers = new Set<(root: string) => void>();
+
+  /** A campaign tool changed a project's marketing/marketing.json (the window reloads it). */
+  onMarketing(fn: (root: string) => void): () => void {
+    this.marketingWatchers.add(fn);
+    return () => this.marketingWatchers.delete(fn);
+  }
+
+  /** A file the agent names, as a path of the project's marketing/ folder, if it's there. */
+  private marketingFile(root: string, path: string): string | null {
+    const rel = normalize(isAbsolute(path) ? relative(root, path) : path).replace(/\\/g, '/');
+    if (!/^marketing\//.test(rel) || rel.split('/').includes('..')) return null;
+    return statSync(join(root, rel), { throwIfNoEntry: false })?.isFile() ? rel : null;
+  }
+
+  private campaignTool(root: string, me: BotMember, name: string, args: Record<string, unknown>): string {
+    const data = loadMarketing(root);
+    const save = () => {
+      saveMarketing(root, data);
+      for (const fn of this.marketingWatchers) fn(root);
+    };
+    if (name === 'campaign_list') {
+      if (!data.campaigns.length) return 'No campaigns in this project yet: the user creates them in Marketing › Campaigns.';
+      return data.campaigns
+        .map((c) => {
+          const mine = data.pieces.filter((p) => p.campaign === c.id);
+          const counts = ['idea', 'draft', 'approved', 'scheduled', 'published'].map((st) => `${st} ${mine.filter((p) => p.status === st).length}`).join(', ');
+          return `- ${c.name} (id ${c.id}) · ${c.channels.join(', ') || 'any channel'} · ${c.start ?? '…'} → ${c.end ?? '…'}${c.autoPublish ? ' · publishes on its own' : ''}\n  Goal: ${c.goal.slice(0, 800) || '(none written)'}\n  Pieces: ${counts}`;
+        })
+        .join('\n');
+    }
+    if (name === 'campaign_add_piece') {
+      const campaign = data.campaigns.find((c) => c.id === str(args.campaign, 64));
+      if (!campaign) throw new Error('No such campaign: call campaign_list for its id.');
+      const channel = CHANNELS.find((c) => c === args.channel);
+      if (!channel) throw new Error(`channel is one of: ${CHANNELS.join(', ')}`);
+      const title = str(args.title, 300);
+      const body = str(args.body, 60_000);
+      if (!title || !body) throw new Error('A piece needs a title and its text.');
+      const asked = Array.isArray(args.media) ? args.media.filter((m): m is string => typeof m === 'string').slice(0, 20) : [];
+      const media = asked.map((m) => this.marketingFile(root, m));
+      const missing = asked.filter((_, i) => !media[i]);
+      if (missing.length) throw new Error(`Not files under the project's marketing/ folder: ${missing.join(', ')}. Save them there first.`);
+      const date = typeof args.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(args.date) ? args.date : null;
+      const now = Date.now();
+      const id = `mk-${now.toString(36)}-${randomBytes(3).toString('hex')}`;
+      data.pieces.push({ id, channel, title, brief: '', body, status: 'draft', date, language: '', createdAt: now, updatedAt: now, source: null, campaign: campaign.id, media: media as string[], by: me.name });
+      save();
+      return `Filed "${title}" (id ${id}) in ${campaign.name} as a draft for the user to review.`;
+    }
+    const piece = data.pieces.find((p) => p.id === str(args.piece, 64));
+    if (!piece) throw new Error('No such piece.');
+    const url = str(args.url, 1000);
+    const error = str(args.error, 500);
+    if (url && /^https?:\/\//.test(url)) Object.assign(piece, { status: 'published', publishedUrl: url, publishing: null, publishError: null, updatedAt: Date.now() });
+    else if (error) Object.assign(piece, { status: 'approved', publishing: null, publishError: error, updatedAt: Date.now() });
+    else throw new Error("Give the post's address (url) or why it couldn't go out (error).");
+    save();
+    return piece.status === 'published' ? 'Marked published.' : 'Recorded: it goes back to approved for the user.';
+  }
+
   /** Follows every change to every assignment; returns the way to stop. */
   watch(fn: (team: BotTeam) => void): () => void {
     this.watchers.add(fn);
@@ -1670,6 +1764,10 @@ export class BotManager {
         this.stop(team.id, target.id);
         return `Stopped ${target.name}.`;
       }
+      case 'campaign_list':
+      case 'campaign_add_piece':
+      case 'campaign_piece_published':
+        return this.campaignTool(this.resolveProject(team.cwd), me, name, args);
       default:
         throw new Error(`Unknown tool ${name}`);
     }

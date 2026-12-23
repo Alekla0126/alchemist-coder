@@ -24,7 +24,7 @@ import type { TerminalManager } from './terminals';
 import type { Voice } from './voice';
 import { browsableRoot, type Workspace } from './workspace';
 import { createProjectFolder } from './new-project';
-import { loadMarketing, readDrafts, saveMarketing } from './marketing';
+import { cleanMarketing, loadMarketing, mergeMarketing, readDrafts, saveMarketing } from './marketing';
 import { createActions, listActions, type BoardService } from './board';
 import type { AutomationHost } from './automation-host';
 import { listSubagents } from './subagents';
@@ -142,9 +142,12 @@ export function registerIpc(deps: IpcDeps): void {
   ipcMain.handle(Channels.chooseFolder, (e, title: unknown, defaultPath: unknown) => pickFolder(e, title, defaultPath));
   // Marketing lives in each project's marketing/ folder; only folders of your projects are touched.
   ipcMain.handle(Channels.marketingLoad, (_e, cwd: unknown) => loadMarketing(deps.workspace.projectFolder(cwd)));
-  ipcMain.handle(Channels.marketingSave, (_e, cwd: unknown, data: unknown) => {
+  ipcMain.handle(Channels.marketingSave, (_e, cwd: unknown, data: unknown, removed: unknown) => {
     if (JSON.stringify(data ?? null).length > 8_000_000) throw new Error('Too much marketing content to save at once');
-    return saveMarketing(deps.workspace.projectFolder(cwd), data);
+    const root = deps.workspace.projectFolder(cwd);
+    const r = (removed && typeof removed === 'object' ? removed : {}) as Record<string, unknown>;
+    const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 5000) : []);
+    return saveMarketing(root, mergeMarketing(loadMarketing(root), cleanMarketing(data), { pieces: ids(r.pieces), campaigns: ids(r.campaigns) }));
   });
   ipcMain.handle(Channels.marketingDrafts, (_e, cwd: unknown) => readDrafts(deps.workspace.projectFolder(cwd)));
   ipcMain.handle(Channels.boardLoad, () => deps.board.get());

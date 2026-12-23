@@ -23,14 +23,19 @@ function useMarketing(cwd: string | null) {
   const [drafts, setDrafts] = useState<MarketingDraft[]>([]);
   const [saving, setSaving] = useState(false);
   const pending = useRef<MarketingData | null>(null);
+  // What was deleted here since the last save: agents add pieces meanwhile, and the save keeps those.
+  const removed = useRef({ pieces: new Set<string>(), campaigns: new Set<string>() });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flush = useCallback(async () => {
     if (!cwd || !pending.current) return;
     const next = pending.current;
     pending.current = null;
+    const gone = { pieces: [...removed.current.pieces], campaigns: [...removed.current.campaigns] };
+    removed.current = { pieces: new Set(), campaigns: new Set() };
     setSaving(true);
     try {
-      await window.alchemist.marketingSave(cwd, next);
+      const merged = await window.alchemist.marketingSave(cwd, next, gone);
+      if (!pending.current) setData(merged);
     } catch (e) {
       toast(errorText(e));
     } finally {
@@ -43,8 +48,14 @@ function useMarketing(cwd: string | null) {
     let live = true;
     void window.alchemist.marketingLoad(cwd).then((d) => live && setData(d)).catch((e) => toast(errorText(e)));
     void window.alchemist.marketingDrafts(cwd).then((d) => live && setDrafts(d)).catch(() => {});
+    // An agent filed a piece or the publisher handed one off: what's on disk is newer.
+    const off = window.alchemist.onMarketingChanged(() => {
+      if (pending.current) return void flush();
+      void window.alchemist.marketingLoad(cwd).then((d) => live && !pending.current && setData(d)).catch(() => {});
+    });
     return () => {
       live = false;
+      off();
       if (timer.current) clearTimeout(timer.current);
       void flush();
     };
@@ -54,6 +65,8 @@ function useMarketing(cwd: string | null) {
       setData((d) => {
         if (!d) return d;
         const next = fn(d);
+        for (const p of d.pieces) if (!next.pieces.some((x) => x.id === p.id)) removed.current.pieces.add(p.id);
+        for (const c of d.campaigns) if (!next.campaigns.some((x) => x.id === c.id)) removed.current.campaigns.add(c.id);
         pending.current = next;
         if (timer.current) clearTimeout(timer.current);
         timer.current = setTimeout(() => void flush(), 600);

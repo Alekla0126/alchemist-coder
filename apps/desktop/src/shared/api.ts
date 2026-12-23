@@ -38,12 +38,44 @@ export interface MarketingPiece {
   updatedAt: number;
   /** The team's draft file it came from (marketing/drafts/…). */
   source?: string | null;
+  /** The campaign it belongs to (a campaign id). */
+  campaign?: string | null;
+  /** Images and videos that go with it: paths inside the project (marketing/media/…). */
+  media?: string[];
+  /** The time on its date it goes out (HH:MM, this computer's time); none: 09:00. */
+  time?: string | null;
+  /** Where it went out. */
+  publishedUrl?: string | null;
+  /** Handed to an organization agent to publish: the assignment and when. */
+  publishing?: { teamId: string; at: number } | null;
+  /** Why the last automatic publication didn't go out. */
+  publishError?: string | null;
+  /** Who made it, when an organization agent did (its name). */
+  by?: string | null;
+}
+
+/** What the company is pushing, where and when: the pieces and media that belong to it are grouped under it. */
+export interface MarketingCampaign {
+  id: string;
+  name: string;
+  /** What it's for and its message, for whoever makes its pieces. */
+  goal: string;
+  channels: MarketingChannel[];
+  start: string | null;
+  end: string | null;
+  /** Scheduled pieces go out on their own at their date and time, handed to `publisher`. */
+  autoPublish: boolean;
+  /** The organization agent that publishes them (a configuration id); none: the coordinator. */
+  publisher: string | null;
+  createdAt: number;
+  updatedAt: number;
 }
 
 export interface MarketingData {
   version: 1;
   brand: MarketingBrand;
   pieces: MarketingPiece[];
+  campaigns: MarketingCampaign[];
 }
 
 /** A draft the marketing team wrote in marketing/drafts/. */
@@ -1051,7 +1083,10 @@ export interface AlchemistApi {
   /** The project's marketing (brand and pieces), from its marketing/ folder. */
   marketingLoad(cwd: string): Promise<MarketingData>;
   /** Saves the marketing and rewrites marketing/BRAND.md. */
-  marketingSave(cwd: string, data: MarketingData): Promise<MarketingData>;
+  /** Saves the window's copy merged with what agents wrote meanwhile; `removed` is what the window deleted since its last save. */
+  marketingSave(cwd: string, data: MarketingData, removed?: { pieces: string[]; campaigns: string[] }): Promise<MarketingData>;
+  /** A project's marketing changed outside the window (an agent filed a piece, the publisher handed one off). */
+  onMarketingChanged(listener: (cwd: string) => void): () => void;
   /** Drafts the marketing team left in marketing/drafts/. */
   marketingDrafts(cwd: string): Promise<MarketingDraft[]>;
   /** The board: tasks and where you put conversations. */
@@ -1324,6 +1359,7 @@ export const Channels = {
   marketingLoad: 'marketing:load',
   marketingSave: 'marketing:save',
   marketingDrafts: 'marketing:drafts',
+  marketingChanged: 'marketing:changed',
   boardLoad: 'board:load',
   boardSave: 'board:save',
   boardChanged: 'board:changed',
