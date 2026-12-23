@@ -13,6 +13,8 @@ export const CLOUD_IMAGE_MODEL = 'qwen-image-3.0';
 /** Wan 3.0 makes video from text or from a first frame; Wan 2.6 Flash only from a first frame, for less. */
 export const CLOUD_VIDEO_MODELS = ['wan3.0-video', 'wan2.6-i2v-flash'] as const;
 export type CloudVideoModel = (typeof CLOUD_VIDEO_MODELS)[number];
+/** How the window names each model. */
+export const CLOUD_MODEL_LABELS: Record<string, string> = { 'wan3.0-video': 'Wan 3.0', 'wan2.6-i2v-flash': 'Wan 2.6 Flash', 'qwen-image-3.0': 'Qwen-Image 3.0' };
 export const VIDEO_RESOLUTIONS = ['480P', '720P', '1080P'] as const;
 export type VideoResolution = (typeof VIDEO_RESOLUTIONS)[number];
 export const VIDEO_RATIOS = ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9', 'adaptive'] as const;
