@@ -111,14 +111,19 @@ export function bytes(n: number, locale: Locale): string {
 
 const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 
+/** "flash-lite" → "Flash Lite", "k3.1-pro" → "K3.1 Pro", "for-coding" → "for Coding". */
+const words = (s: string) => s.split('-').filter(Boolean).map((w) => (/^(for|of)$/i.test(w) ? w.toLowerCase() : cap(w))).join(' ');
+
 /**
  * A model id as people say it: "claude-opus-4-1-20250805" → "Opus 4.1",
- * "claude-3-5-sonnet-20241022" → "Sonnet 3.5", "gpt-5.1-codex" → "GPT-5.1 Codex". Others unchanged.
+ * "claude-3-5-sonnet-20241022" → "Sonnet 3.5", "gpt-6.3-astra" → "GPT-6.3 Astra",
+ * "gemini-3.5-flash-lite" → "Gemini 3.5 Flash Lite", "kimi-code/k3.1-pro" → "K3.1 Pro". Others unchanged.
  */
 export function modelLabel(id: string): string {
-  if (ALIAS.test(id)) return id[0]!.toUpperCase() + id.slice(1).toLowerCase();
+  const alias = ALIAS.exec(id);
+  if (alias) return `${alias[1]!.toLowerCase() === 'opusplan' ? 'Opus Plan' : cap(alias[1]!.toLowerCase())}${alias[2] ? ' 1M' : ''}`;
   const big = /\[1m\]$/i.test(id) ? ' 1M' : '';
-  const bare = id.replace(/\[[^\]]*\]$/, '').replace(/^(anthropic|openai)[/.]/, '');
+  const bare = id.replace(/\[[^\]]*\]$/, '').replace(/^(anthropic|openai|google|xai|models|kimi-code)[/.]/, '');
   const family = '(opus|sonnet|haiku|fable)';
   const modern = new RegExp(`^claude-${family}(?:-(\\d+))?(?:-(\\d{1,2}))?(?:-\\d{8})?$`).exec(bare);
   if (modern) return `${cap(modern[1]!)}${modern[2] ? ` ${modern[2]}${modern[3] ? `.${modern[3]}` : ''}` : ''}${big}`;
@@ -126,6 +131,8 @@ export function modelLabel(id: string): string {
   if (old) return `${cap(old[3]!)} ${old[1]}${old[2] ? `.${old[2]}` : ''}${big}`;
   const gpt = /^gpt-([\d.]+[a-z]?)((?:-[a-z]+)*)$/i.exec(bare);
   if (gpt) return `GPT-${gpt[1]}${gpt[2]!.split('-').filter(Boolean).map((w) => ` ${cap(w)}`).join('')}${big}`;
+  // Gemini, Grok and Kimi ids, and the Kimi Code CLI's own ("k3.2-flash").
+  if (/^(gemini|grok|kimi)-[a-z0-9][\w.-]*$/i.test(bare) || /^k\d[\w.-]*$/i.test(bare)) return `${words(bare)}${big}`;
   return id;
 }
 
@@ -142,11 +149,15 @@ export function contextWindowFor(model: string | null | undefined, recorded?: nu
   return size;
 }
 
-/** The provider's model closest to one a conversation used: same id, then contained ("opus" in "claude-opus-4-8"), then same family. */
+/**
+ * The provider's model closest to one a conversation used: same id (with or without a "kimi-code/"
+ * style prefix), then contained ("opus" in "claude-opus-4-8"), then same family.
+ */
 export function matchModel(models: Array<{ id: string }>, used: string | undefined): string | undefined {
   if (!used) return undefined;
   const u = used.toLowerCase();
-  const exact = models.find((m) => m.id.toLowerCase() === u);
+  const tail = (id: string) => id.toLowerCase().replace(/^[\w.-]+\//, '');
+  const exact = models.find((m) => m.id.toLowerCase() === u) ?? models.find((m) => tail(m.id) === tail(u));
   if (exact) return exact.id;
   const contained = models.find((m) => m.id !== 'default' && u.includes(m.id.toLowerCase()));
   if (contained) return contained.id;
@@ -154,5 +165,5 @@ export function matchModel(models: Array<{ id: string }>, used: string | undefin
   return family ? models.find((m) => m.id.toLowerCase().includes(family))?.id : undefined;
 }
 
-/** Aliases the CLIs use for models ("opus", "haiku") read like names. */
-const ALIAS = /^(opus|sonnet|haiku|fable)$/i;
+/** Aliases the CLIs use for models ("opus", "haiku", "opus[1m]") read like names. */
+const ALIAS = /^(opus|sonnet|haiku|fable|best|opusplan)(\[1m\])?$/i;

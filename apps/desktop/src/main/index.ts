@@ -1,19 +1,18 @@
-import { app, BrowserWindow, powerSaveBlocker, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, session, shell, type MessageBoxOptions } from 'electron';
 import { existsSync, mkdirSync, watch, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { IndexReader } from '@alchemist-coder/indexer';
 import { ExtensionRegistry } from '@alchemist-coder/core';
-import { claudeAgent, claudeCodeHarness, codexAgent, codexHarness, detectBinary, geminiAgent, grokAgent, npxOrHeadless } from '@alchemist-coder/harness';
+import { claudeAgent, claudeCodeHarness, codexAgent, codexHarness, detectBinary, geminiAgent, grokAgent, kimiAgent, npxOrHeadless } from '@alchemist-coder/harness';
 import { lmStudioProvider, ollamaProvider } from '@alchemist-coder/providers-local';
 import type { IndexProgress } from '@alchemist-coder/core';
-import { Channels, isLocale, matchLocale, type AppInfo, type Locale, type Mode } from '../shared/api';
+import { Channels, isLocale, matchLocale, type AppInfo, type Locale, type Mode, type OpenTarget } from '../shared/api';
 import { registerIpc } from './ipc';
 import { SettingsStore } from './settings';
 import { appAutopilot } from './autopilot';
 import { mainWords } from './locales';
 import { RunnerManager } from './runner';
-import { TaskManager } from './tasks';
 import { BotManager } from './bots';
 import { writeBridge } from './bots-bridge';
 import { BrowserHost } from './browser';
@@ -35,7 +34,12 @@ import { KeychainSecretStore } from './secrets';
 import { Voice } from './voice';
 import { checkoutLink, loadPersonalModule, loadProModule } from './extensions';
 import { ProAccountFlow } from './pro-account';
+import { OpenError, openPlace, openRequests, type OpenRequest } from './open-paths';
+import { CliTaken, installCli } from './cli-install';
+import { MediaService } from './media';
+import { CampaignPublisher } from './campaign-publisher';
 import workerPath from './indexer-worker?modulePath';
+import { mark, watchMemory } from './perf';
 
 registerPreviewScheme();
 
@@ -57,16 +61,17 @@ let proAccount: ProAccountFlow | null = null;
 let proAccountAvailable = false;
 /** This launch is the app's first on this computer. */
 let firstRun = false;
+let indexReady: () => void = () => {};
+const indexOpened = new Promise<void>((resolve) => (indexReady = resolve));
+/** Files and folders to open (`alchemist <path>`, Finder), kept until the window asks for them. */
+const opening: OpenRequest[] = capturePath ? [] : openRequests(process.argv);
+/** The window took what was waiting: what comes next is pushed to it. */
+let openListening = false;
+let openNow: () => void = () => {};
 
 function appInfo(): AppInfo {
   const select = arg('select');
   const [sessionId, agentId] = select ? select.split(':') : [];
-  // --arena="task" --arena-agents="h,p,m;h,p,m" [--arena-plan="h,p,m"] [--arena-tests="npm test"] [--arena-stop=review]
-  const choice = (v: string) => {
-    const [h, p, m] = v.split(',');
-    return { harnessId: h ?? '', providerId: p ?? '', model: m ?? '' };
-  };
-  const arenaPrompt = arg('arena');
   // --run=<harness>,<provider>,<model>,<permissionMode> --prompt="…" [--run-cwd=/path]
   const [harnessId, providerId, model, permissionMode] = (arg('run') ?? '').split(',');
   return {
@@ -121,15 +126,6 @@ function appInfo(): AppInfo {
             harnessId && providerId && model
               ? { harnessId, providerId, model, permissionMode: (permissionMode as never) || 'default', prompt: arg('prompt') ?? 'Say hello.', cwd: arg('run-cwd') ?? null }
               : null,
-          arena: arenaPrompt
-            ? {
-                prompt: arenaPrompt,
-                planner: arg('arena-plan') ? choice(arg('arena-plan')!) : null,
-                agents: (arg('arena-agents') ?? '').split(';').filter(Boolean).map(choice),
-                tests: arg('arena-tests') ?? null,
-                stopAt: arg('arena-stop') === 'review' ? 'review' : 'compare',
-              }
-            : null,
           locale: isLocale(arg('locale')) ? (arg('locale') as Locale) : null,
           newProject: process.argv.includes('--new-project'),
           drawer: process.argv.includes('--drawer'),
@@ -175,11 +171,15 @@ function watchKimi(onWrote: (source: string) => void) {
 
 /** `onWrote`: a CLI wrote to its conversation files (usage counts change with them). */
 function startIndexer(dbPath: string, backupRoot: string | null, onWrote: (source: string) => void) {
-  const worker = new Worker(workerPath, { workerData: { dbPath, backupRoot } });
+  // A small young generation: reading a big transcript otherwise grows the worker's heap by ~100 MB,
+  // which macOS keeps counting against the app long after; indexing takes the same time.
+  const worker = new Worker(workerPath, { workerData: { dbPath, backupRoot }, resourceLimits: { maxYoungGenerationSizeMb: 8 } });
   indexerWorker = worker;
   worker.on('message', (m: { type: string; progress?: IndexProgress; ids?: string[]; source?: string; message?: string }) => {
     if (m.type === 'db-ready') {
+      mark('index open');
       reader = new IndexReader(dbPath);
+      indexReady();
       onIndexOpen?.();
       onIndexOpen = null;
     }
@@ -187,6 +187,8 @@ function startIndexer(dbPath: string, backupRoot: string | null, onWrote: (sourc
       progress = m.progress;
       send(Channels.progress, progress);
     } else if (m.type === 'ready') {
+      mark('index ready');
+      watchMemory(() => indexerWorker, () => window?.webContents ?? null, () => window?.hide());
       progress = { ...progress, phase: 'ready' };
       send(Channels.progress, progress);
     } else if (m.type === 'changed' && m.ids) {
@@ -246,6 +248,8 @@ function createWindow(onClosed: () => void) {
     },
   });
   window = win;
+  openListening = false;
+  win.webContents.on('did-start-loading', () => (openListening = false));
   win.on('closed', () => {
     if (window === win) window = null;
     onClosed();
@@ -265,11 +269,14 @@ function createWindow(onClosed: () => void) {
     });
     win.webContents.on('render-process-gone', (_e, details) => console.error('[renderer gone]', details.reason));
   }
+  win.webContents.once('did-finish-load', () => mark('window loaded'));
   if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL);
   else void win.loadFile(join(import.meta.dirname, '../renderer/index.html'));
 }
 
-if (!app.requestSingleInstanceLock() && !capturePath) app.quit();
+// A second copy only hands its arguments (an `alchemist` path, a Pro sign-in link) to the first one and quits.
+const primary = app.requestSingleInstanceLock() || !!capturePath;
+if (!primary) app.quit();
 const acceptProCallback = (url: string) => {
   if (!proAccount || !url.startsWith('alchemistcoder:')) return;
   void proAccount.accept(url).then((result) => {
@@ -283,11 +290,21 @@ const acceptProCallback = (url: string) => {
 app.on('open-url', (event, url) => { event.preventDefault(); acceptProCallback(url); });
 app.on('second-instance', (_event, argv) => {
   for (const url of argv) acceptProCallback(url);
+  opening.push(...openRequests(argv));
+  if (opening.length) openNow();
   if (window?.isMinimized()) window.restore();
   window?.focus();
 });
+app.on('open-file', (event, path) => {
+  event.preventDefault();
+  if (capturePath) return;
+  opening.push({ path });
+  openNow();
+});
 
 void app.whenReady().then(async () => {
+  if (!primary) return;
+  mark('app ready');
   const userData = app.getPath('userData');
   mkdirSync(userData, { recursive: true });
   // No settings yet: this app's first launch on this computer (the welcome shows).
@@ -320,6 +337,7 @@ void app.whenReady().then(async () => {
   registry.registerHarness(npxOrHeadless(codexAgent(), codexHarness(), hasNpx));
   registry.registerHarness(geminiAgent());
   registry.registerHarness(grokAgent());
+  registry.registerHarness(kimiAgent());
   registry.registerProvider(ollamaProvider());
   registry.registerProvider(lmStudioProvider());
   const personal = own?.providers?.() ?? [];
@@ -359,7 +377,6 @@ void app.whenReady().then(async () => {
   setTimeout(() => void usage.get().catch(() => {}), 20_000);
   // The CLIs' versions on their own (the newest out is asked for at most once a day).
   setTimeout(() => void usage.refreshVersions(), 8_000);
-  const tasks = new TaskManager(join(userData, 'tasks.json'), runner, (cwd) => workspace.resolveInside(cwd), (task) => send(Channels.taskChanged, task));
   // Bot teams: bots reach the app's tools through a small MCP bridge run by Electron itself (as Node).
   const bots = new BotManager(
     { configs: join(userData, 'bot-configs.json'), teams: join(userData, 'bot-teams.json'), org: join(userData, 'org.json') },
@@ -372,6 +389,15 @@ void app.whenReady().then(async () => {
     pilotFor,
   );
   await bots.start();
+  // Campaigns that publish on their own: due pieces go to the organization, and the window hears of it.
+  const publisher = new CampaignPublisher({
+    projects: () => reader?.listProjects().map((p) => p.cwd) ?? [],
+    configs: () => bots.listConfigs(),
+    startSolo: (request) => bots.startSolo(request),
+    changed: (root) => send(Channels.marketingChanged, root),
+  });
+  bots.watch((team) => publisher.onTeam(team));
+  bots.onMarketing((root) => send(Channels.marketingChanged, root));
   // The built-in browser: one page view over its pane, and tools any agent run can drive it with.
   const browser = new BrowserHost(() => window, { command: process.execPath, script: writeBrowserBridge(userData) }, (state) => send(Channels.browserChanged, state));
   await browser.start();
@@ -398,14 +424,17 @@ void app.whenReady().then(async () => {
     },
   });
   const terminals = new TerminalManager((channel, payload) => send(channel === 'data' ? Channels.terminalData : Channels.terminalExit, payload));
+  const media = new MediaService(workspace, (job) => send(Channels.mediaChanged, job), { secrets });
+  bots.setMedia(media);
   app.on('before-quit', () => {
     backup.stop();
-    tasks.flush();
     bots.flush();
     bots.stopAll();
     automations.stop();
     runner.stopAll();
     terminals.killAll();
+    media.dispose();
+    publisher.stop();
     browser.stop();
   });
   // On Autopilot an agent at work keeps the Mac from sleeping (the screen still may), so the day's work goes on.
@@ -439,13 +468,24 @@ void app.whenReady().then(async () => {
     if ('autopilot' in patch) autopilotChanged();
     else if ('locale' in patch) buildMenu();
   };
-  registerIpc({ info: appInfo, bots, starterGroups, settings, onSettingsChanged, reader: () => reader, progress: () => progress, onRendered: () => void capture(), runner, tasks, preview, hub, backup, reviews, usage, exportSession: (id, format) => (reader ? exportSession(window, reader, id, format) : Promise.reject(new Error('The index is still loading'))), workspace, terminals, voice: new Voice(secrets, userData), dataDir: userData, board, automations, browser, proActivate: pro?.activate ? (code) => pro.activate!({ userData }, code) : undefined, proAccountStart: async () => {
+  registerIpc({ info: appInfo, bots, starterGroups, settings, onSettingsChanged, reader: () => reader, progress: () => progress, onRendered: () => void capture(), runner, preview, hub, backup, reviews, usage, exportSession: (id, format) => (reader ? exportSession(window, reader, id, format) : Promise.reject(new Error('The index is still loading'))), workspace, terminals, media, voice: new Voice(secrets, userData), dataDir: userData, board, automations, browser, proActivate: pro?.activate ? (code) => pro.activate!({ userData }, code) : undefined, proAccountStart: async () => {
     const url = proAccount?.start();
     if (!url) return false;
     await shell.openExternal(url);
     return true;
   } });
   startIndexer(join(userData, 'index.db'), backup.root(), (source) => usage.touch(source));
+  const installCommand = async () => {
+    const L = mainWords(lang()).cli;
+    const script = app.isPackaged ? join(process.resourcesPath, 'bin', 'alchemist') : join(app.getAppPath(), 'resources', 'bin', 'alchemist');
+    const show = (options: MessageBoxOptions) => (window && !window.isDestroyed() ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options));
+    try {
+      const done = await installCli(script, { home: app.getPath('home'), path: process.env.PATH ?? '', platform: process.platform });
+      await show({ type: 'info', message: L.installed(done.link), detail: done.onPath ? L.use : `${L.addToPath(dirname(done.link))}\n\n${L.use}` });
+    } catch (e) {
+      await show({ type: 'warning', message: e instanceof CliTaken ? L.taken(e.link) : L.failed, detail: e instanceof CliTaken ? undefined : e instanceof Error ? e.message : String(e) });
+    }
+  };
   backup.start();
   const menuLocale = () => settings.get().locale ?? matchLocale(app.getLocale());
   const buildMenu = () =>
@@ -458,13 +498,40 @@ void app.whenReady().then(async () => {
       openExternal: (url) => void shell.openExternal(url),
       locale: menuLocale(),
       autopilot: { on: autopilotOn(), toggle: () => setAutopilot(!autopilotOn()) },
+      installCli: process.platform === 'win32' ? undefined : () => void installCommand(),
     });
   buildMenu();
   // Terminals belong to the window that shows them (macOS keeps the app running without one).
   const opened = () => createWindow(() => terminals.killAll());
   opened();
-  if (reader) void automations.start();
-  else onIndexOpen = () => void automations.start();
+  const placeOpens = async (requests: OpenRequest[]): Promise<OpenTarget[]> => {
+    await indexOpened;
+    const L = mainWords(lang()).cli;
+    const projects = reader!.listProjects().map((p) => p.cwd);
+    return requests.map((request) => {
+      try {
+        const place = openPlace(request, projects);
+        return { projectId: reader!.addProject(place.cwd, basename(place.cwd) || place.cwd), ...place };
+      } catch (e) {
+        return { error: e instanceof OpenError ? (e.reason === 'missing' ? L.missing(e.path) : L.outside(e.path)) : e instanceof Error ? e.message : String(e) };
+      }
+    });
+  };
+  ipcMain.handle(Channels.takeOpenPaths, () => {
+    openListening = true;
+    return placeOpens(opening.splice(0));
+  });
+  openNow = () => {
+    // No window (macOS keeps running without one): the new one takes them when it starts.
+    if (!window || window.isDestroyed()) return opened();
+    window.show();
+    window.focus();
+    if (!openListening) return;
+    const batch = opening.splice(0);
+    if (batch.length) void placeOpens(batch).then((targets) => send(Channels.openPaths, targets));
+  };
+  if (reader) (void automations.start(), publisher.start());
+  else onIndexOpen = () => (void automations.start(), publisher.start());
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) opened();
   });

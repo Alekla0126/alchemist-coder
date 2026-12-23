@@ -155,6 +155,13 @@ describe('acpHarness', () => {
     expect(b.some((e) => e.type === 'notice' && /doesn't offer the "ultra"/.test(e.text))).toBe(true);
   });
 
+  it('keeps a model the agent already started on instead of switching to one of its family', async () => {
+    const run = acpHarness(spec({ env: { FAKE_START_MODEL: 'opus-from-flag' } })).run({ cwd, prompt: 'x', provider: provider(), model: 'opus-from-flag', permissionMode: 'acceptEdits' });
+    const events = await collect(run, 'allow', (e) => e.type === 'result');
+    run.stop();
+    expect(events.find((e) => e.type === 'started')).toMatchObject({ model: 'opus-from-flag' });
+  });
+
   it('resumes an existing session instead of creating one', async () => {
     const run = acpHarness(spec()).run({ cwd, prompt: 'again', provider: provider(), model: 'default', resumeSessionId: 'old-session-42' });
     const events = await collect(run, 'allow', (e) => e.type === 'result');
@@ -244,10 +251,27 @@ describe('pickChoice', () => {
     expect(pickChoice(claude, 'sonnet')).toBe('sonnet');
     expect(pickChoice([{ value: 'gpt-6-astra' }, { value: 'gpt-5.5' }], 'gpt-5.5')).toBe('gpt-5.5');
   });
+  // What claude-agent-acp 0.119.2, codex-acp 2.17.0 and kimi acp 2.7.2 offer on a real session.
+  const claudeNow = ['default', 'opus', 'fable', 'sonnet', 'haiku', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5-1', 'claude-haiku-4-5-20251001', 'claude-sonnet-5'].map((value) => ({ value }));
+  const codexNow = ['gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6.1-sol', 'gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna'].map((value) => ({ value }));
+  const kimiNow = ['daimon-kimi-code', 'kimi-code', 'kimi-code/kimi-for-coding', 'kimi-code/k3', 'kimi-code/k3.1-pro', 'kimi-code/k3.1-pro-highspeed'].map((value) => ({ value }));
+  it('maps the current lineup onto what the agents offer', () => {
+    expect(pickChoice(claudeNow, 'claude-opus-5-6')).toBe('opus');
+    expect(pickChoice(claudeNow, 'claude-fable-5-2')).toBe('fable');
+    expect(pickChoice(claudeNow, 'claude-haiku-5-5')).toBe('haiku');
+    expect(pickChoice(claudeNow, 'claude-opus-5-5')).toBe('claude-opus-5-5');
+    // An undated id finds its dated snapshot instead of the newest model of the family.
+    expect(pickChoice(claudeNow, 'claude-haiku-4-5')).toBe('claude-haiku-4-5-20251001');
+    expect(pickChoice([{ value: 'claude-haiku-4-5' }], 'claude-haiku-4-5-20251001')).toBe('claude-haiku-4-5');
+    expect(pickChoice(codexNow, 'gpt-6-luna')).toBe('gpt-6-luna');
+    expect(pickChoice(kimiNow, 'kimi-code/k3.1-pro-highspeed')).toBe('kimi-code/k3.1-pro-highspeed');
+  });
   it('leaves the agent default when nothing matches', () => {
     expect(pickChoice(claude, 'qwen3:0.6b')).toBeNull();
     expect(pickChoice(claude, 'default')).toBeNull();
     expect(pickChoice([{ value: 'grok-4.7' }], 'grok-4.6')).toBeNull();
+    // "kimi" and "code" name the product: a model the CLI doesn't list is no reason to pick its first alias.
+    expect(pickChoice(kimiNow, 'kimi-code/k3.2-flash')).toBeNull();
   });
 });
 

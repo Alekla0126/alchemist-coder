@@ -14,9 +14,9 @@ export class GitError extends Error {
 }
 
 /**
- * Settings for every git call the app makes. Agents write to worktrees and branches that are later
- * merged: without these, a hook or fsmonitor command an agent planted (.husky/post-merge, a
- * core.hooksPath in the tree) would run on the user's machine when the app merges or commits.
+ * Settings for every git call the app makes. Agents write to worktrees whose changes the app later
+ * commits and applies: without these, a hook or fsmonitor command an agent planted
+ * (.husky/post-commit, a core.hooksPath in the tree) would run on the user's machine when the app does.
  */
 const SAFE = ['-c', `core.hooksPath=${devNull}`, '-c', 'core.fsmonitor=false'];
 
@@ -67,18 +67,4 @@ export async function repoRoot(cwd: string): Promise<string | null> {
 
 export async function headCommit(cwd: string): Promise<string> {
   return (await git(cwd, ['rev-parse', 'HEAD'])).trim();
-}
-
-export async function currentBranch(cwd: string): Promise<string | null> {
-  const name = (await git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
-  return name === 'HEAD' ? null : name;
-}
-
-/** Tracked or untracked changes, ignoring what git ignores (like .alchemist/). */
-export async function dirtyFiles(cwd: string): Promise<string[]> {
-  const out = await git(cwd, ['status', '--porcelain=v1', '-z', '--untracked-files=normal']);
-  return out
-    .split('\0')
-    .filter(Boolean)
-    .map((line) => line.slice(3));
 }

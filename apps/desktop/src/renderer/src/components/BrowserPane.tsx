@@ -1,7 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BROWSER_MAX_TABS, type BrowserState } from '@shared/api';
+import { EXTERNAL_BROWSERS, isExternalBrowser, type ExternalBrowserId } from '@shared/external-browsers';
+import { useLayout } from '../layout';
 import { sessionTitle, useStore, useT } from '../store';
 import { Icon } from './Icon';
+import { openMenu } from '../ui';
 
 const api = () => window.alchemist;
 
@@ -53,6 +56,9 @@ export function BrowserPane({ covered: coveredBy = false, onClose }: { covered?:
   const [state, setState] = useState<BrowserState | null>(null);
   const [address, setAddress] = useState('');
   const [editing, setEditing] = useState(false);
+  const isMac = useStore((s) => s.info?.platform) === 'darwin';
+  const locale = useStore((s) => s.locale);
+  const preferredBrowser = useLayout((l) => l.externalBrowser);
   const body = useRef<HTMLDivElement>(null);
   const covered = useModalOpen() || coveredBy;
 
@@ -110,6 +116,27 @@ export function BrowserPane({ covered: coveredBy = false, onClose }: { covered?:
   const tabs = state?.tabs ?? [];
   const tabName = (tab: { title: string; url: string }) => tab.title || hostOf(tab.url) || t('browser.newTab');
   const [notice, setNotice] = useState<string | null>(null);
+  const openExternal = async (target: 'page' | 'chatgpt', browser: ExternalBrowserId = preferredBrowser) => {
+    setNotice(null);
+    try {
+      await api().browserOpenExternal(target, isMac ? browser : 'default');
+    } catch {
+      setNotice(t('browser.openExternalFailed'));
+    }
+  };
+  // The page in another browser (the one picked last is checked, and ChatGPT opens in it), from one menu.
+  const openElsewhere = async () => {
+    const browsers = (isMac ? Object.keys(EXTERNAL_BROWSERS) : ['default']) as ExternalBrowserId[];
+    const picked = await openMenu([
+      ...browsers.map((id) => ({ id, label: t('browser.openIn', { browser: EXTERNAL_BROWSERS[id]?.label ?? t('browser.externalDefault') }), enabled: !!state?.canOpenExternal, checked: isMac && id === preferredBrowser })),
+      { type: 'separator' as const },
+      { id: 'chatgpt', label: t('browser.openChatGpt') },
+    ]);
+    if (picked === 'chatgpt') return openExternal('chatgpt');
+    if (!isExternalBrowser(picked)) return;
+    if (isMac) useLayout.setState({ externalBrowser: picked });
+    await openExternal('page', picked);
+  };
   // Bring the sign-ins of a browser you use: macOS asks first; then the pane offers its sites one by one.
   const importFrom = async (id: string, name: string) => {
     setNotice(null);
@@ -187,6 +214,9 @@ export function BrowserPane({ covered: coveredBy = false, onClose }: { covered?:
           onChange={(e) => setAddress(e.target.value)}
           onKeyDown={(e) => e.key === 'Escape' && (e.currentTarget.blur(), setAddress(state?.url ?? ''))}
         />
+        <button type="button" className="icon-btn" aria-haspopup="menu" onClick={() => void openElsewhere()} title={t('browser.openElsewhere')} aria-label={t('browser.openElsewhere')}>
+          <Icon name="open" size={14} />
+        </button>
         <button type="button" className="icon-btn" onClick={onClose} title={t('browser.close')} aria-label={t('browser.close')}>
           <Icon name="close" size={14} />
         </button>
@@ -235,6 +265,16 @@ export function BrowserPane({ covered: coveredBy = false, onClose }: { covered?:
           <div className="browser-empty">
             <Icon name="globe" size={28} />
             <p>{t('browser.empty')}</p>
+            <div className="browser-empty-actions">
+              <button className="btn-ghost" onClick={() => void api().browserOpen('https://www.google.com/')}>
+                <Icon name="search" size={14} />
+                {t('browser.google')}
+              </button>
+              <button className="btn-ghost" onClick={() => void api().browserOpen(`https://accounts.google.com/ServiceLogin?hl=${encodeURIComponent(locale)}&continue=https%3A%2F%2Fwww.google.com%2F`)}>
+                <Icon name="user" size={14} />
+                {t('browser.googleSignIn')}
+              </button>
+            </div>
           </div>
         )}
       </div>

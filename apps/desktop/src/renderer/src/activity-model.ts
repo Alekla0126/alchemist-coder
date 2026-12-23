@@ -1,5 +1,5 @@
 import type { ProjectSummary, SessionSummary } from '@alchemist-coder/core';
-import type { AgentChoice, ArenaTask, AutomationState, BotTeam } from '@shared/api';
+import type { AutomationState, BotTeam } from '@shared/api';
 import type { LiveTurn } from './live-turns';
 import { ACTIVE, botState } from './org-model';
 import { isInside } from './paths';
@@ -29,16 +29,13 @@ export type ActivityTarget =
   | { kind: 'session'; sessionId: string }
   | { kind: 'compose'; projectId: number }
   | { kind: 'project'; projectId: number }
-  | { kind: 'arena'; taskId: string }
   | { kind: 'automation'; automationId: string };
 
 /** One line of the activity bar: an agent (or a conversation's agents) working or waiting for you. */
 export interface ActivityItem {
   key: string;
   state: 'waiting' | 'working';
-  /** Who; empty for an Arena agent, named after `agent`. */
   name: string;
-  agent?: AgentChoice;
   /** The assignment, task or project it works in. */
   where: string;
   doing: Doing;
@@ -56,7 +53,6 @@ export interface ActivityInput {
   runs: Record<string, ActivityRun>;
   runByTarget: Record<string, string>;
   botTeams: BotTeam[];
-  tasks: Record<string, ArenaTask>;
   projects: ProjectSummary[];
   /** The conversations of the lists that are loaded (the working ones get a line). */
   sessions: SessionSummary[];
@@ -86,8 +82,8 @@ export function doingOf(run: ActivityRun): Doing {
 }
 
 /**
- * Everyone working or waiting for you, across the app: the organization's agents, Arena agents, the
- * app's own conversations, and conversations going on outside the app (a terminal, another app).
+ * Everyone working or waiting for you, across the app: the organization's agents, the app's own
+ * conversations, and conversations going on outside the app (a terminal, another app).
  * Those waiting for you come first.
  */
 export function buildActivity(input: ActivityInput): ActivityItem[] {
@@ -137,33 +133,6 @@ export function buildActivity(input: ActivityInput): ActivityItem[] {
           configId: bot.configId,
         },
         projectOf(team.cwd)?.id,
-      );
-    }
-  }
-
-  for (const task of Object.values(input.tasks)) {
-    // Its planner shows in the task itself.
-    if (task.planner?.runId) takenRuns.add(task.planner.runId);
-    for (const c of task.contestants) {
-      if (c.runId) takenRuns.add(c.runId);
-      if (c.sessionId) takenSessions.add(c.sessionId);
-      if (!LIVE.includes(c.state)) continue;
-      const run = c.runId ? input.runs[c.runId] : undefined;
-      const waiting = c.state === 'waiting';
-      add(
-        {
-          key: `arena:${task.id}:${c.id}`,
-          state: waiting ? 'waiting' : 'working',
-          name: '',
-          agent: { harnessId: c.harnessId, providerId: c.providerId, model: c.model },
-          where: task.title,
-          doing: run ? doingOf(waiting ? { ...run, status: 'waiting' } : run) : { kind: c.state === 'starting' ? 'starting' : waiting ? 'waiting' : 'running' },
-          since: waiting ? null : c.startedAt,
-          costUsd: c.costUsd,
-          agents: 1,
-          target: { kind: 'arena', taskId: task.id },
-        },
-        projectOf(task.projectCwd)?.id,
       );
     }
   }

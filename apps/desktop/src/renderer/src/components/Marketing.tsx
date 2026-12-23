@@ -6,9 +6,12 @@ import { confirmAction, openMenu, promptText, toast } from '../ui';
 import { AgentPicker, defaultChoice } from './AgentPicker';
 import { brandMarkdown } from '@shared/marketing';
 import { Markdown } from './Markdown';
+import { FounderStudio } from './FounderStudio';
+import { Campaigns, MediaThumb, useThumb } from './Campaigns';
+import type { MediaItem } from '@shared/api';
 
 type T = ReturnType<typeof useT>;
-type Tab = 'studio' | 'calendar' | 'brand' | 'team';
+type Tab = 'campaigns' | 'studio' | 'calendar' | 'brand' | 'team' | 'founder';
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 const channelName = (t: T, c: MarketingChannel) => t(`mk.channel.${c}` as never);
 const statusName = (t: T, s: MarketingStatus) => t(`mk.status.${s}` as never);
@@ -22,14 +25,19 @@ function useMarketing(cwd: string | null) {
   const [drafts, setDrafts] = useState<MarketingDraft[]>([]);
   const [saving, setSaving] = useState(false);
   const pending = useRef<MarketingData | null>(null);
+  // What was deleted here since the last save: agents add pieces meanwhile, and the save keeps those.
+  const removed = useRef({ pieces: new Set<string>(), campaigns: new Set<string>() });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flush = useCallback(async () => {
     if (!cwd || !pending.current) return;
     const next = pending.current;
     pending.current = null;
+    const gone = { pieces: [...removed.current.pieces], campaigns: [...removed.current.campaigns] };
+    removed.current = { pieces: new Set(), campaigns: new Set() };
     setSaving(true);
     try {
-      await window.alchemist.marketingSave(cwd, next);
+      const merged = await window.alchemist.marketingSave(cwd, next, gone);
+      if (!pending.current) setData(merged);
     } catch (e) {
       toast(errorText(e));
     } finally {
@@ -42,8 +50,14 @@ function useMarketing(cwd: string | null) {
     let live = true;
     void window.alchemist.marketingLoad(cwd).then((d) => live && setData(d)).catch((e) => toast(errorText(e)));
     void window.alchemist.marketingDrafts(cwd).then((d) => live && setDrafts(d)).catch(() => {});
+    // An agent filed a piece or the publisher handed one off: what's on disk is newer.
+    const off = window.alchemist.onMarketingChanged(() => {
+      if (pending.current) return void flush();
+      void window.alchemist.marketingLoad(cwd).then((d) => live && !pending.current && setData(d)).catch(() => {});
+    });
     return () => {
       live = false;
+      off();
       if (timer.current) clearTimeout(timer.current);
       void flush();
     };
@@ -53,6 +67,8 @@ function useMarketing(cwd: string | null) {
       setData((d) => {
         if (!d) return d;
         const next = fn(d);
+        for (const p of d.pieces) if (!next.pieces.some((x) => x.id === p.id)) removed.current.pieces.add(p.id);
+        for (const c of d.campaigns) if (!next.campaigns.some((x) => x.id === c.id)) removed.current.campaigns.add(c.id);
         pending.current = next;
         if (timer.current) clearTimeout(timer.current);
         timer.current = setTimeout(() => void flush(), 600);
@@ -93,7 +109,13 @@ function Counter({ n, max }: { n: number; max?: number }) {
   return <span className={`mk-count ${n > max ? 'over' : n > max * 0.9 ? 'near' : ''}`}>{`${n}/${max}`}</span>;
 }
 
-function Preview({ piece, brand }: { piece: MarketingPiece; brand: MarketingBrand }) {
+/** The post's picture in the Instagram preview: its first image, or the empty frame. */
+function PreviewImage({ cwd, path }: { cwd: string; path: string }) {
+  const url = useThumb(cwd, path);
+  return url ? <img className="mk-image" src={url} alt="" /> : <div className="mk-image" aria-hidden />;
+}
+
+function Preview({ piece, brand, cwd }: { piece: MarketingPiece; brand: MarketingBrand; cwd: string }) {
   const t = useT();
   const spec = CHANNEL_SPECS[piece.channel];
   const name = brand.product.trim() || t('mk.brand.product');
@@ -160,7 +182,7 @@ function Preview({ piece, brand }: { piece: MarketingPiece; brand: MarketingBran
           <b>{name}</b>
           <Counter n={charCount(text)} max={spec.limit} />
         </div>
-        {piece.channel === 'instagram' && <div className="mk-image" aria-hidden />}
+        {piece.channel === 'instagram' && (piece.media?.find((m) => !/\.(mp4|mov|webm)$/i.test(m)) ? <PreviewImage cwd={cwd} path={piece.media.find((m) => !/\.(mp4|mov|webm)$/i.test(m))!} /> : <div className="mk-image" aria-hidden />)}
         <p>
           {text.length > cut ? (
             <>
@@ -235,6 +257,18 @@ function PieceEditor({ mk, piece, brand, cwd }: { mk: Mk; piece: MarketingPiece;
     setAgent(captureAgent);
     void generate(captureAgent);
   }, [captureAgent]); // eslint-disable-line react-hooks/exhaustive-deps
+  const campaigns = mk.data?.campaigns ?? [];
+  // Images and videos made for the project (Media saves them in marketing/media), to go with this piece.
+  const attachMedia = async () => {
+    const items: MediaItem[] = await window.alchemist.mediaList(cwd).catch(() => []);
+    const free = items.filter((i) => !(piece.media ?? []).some((m) => i.path.endsWith(`/${m}`)));
+    if (!free.length) return toast(t('mk.noMedia'));
+    const picked = await openMenu(free.slice(0, 40).map((i) => ({ id: i.path, label: `${i.kind === 'video' ? '▶' : '▣'}  ${i.prompt?.slice(0, 60) || i.name}` })));
+    const item = free.find((i) => i.path === picked);
+    if (!item) return;
+    const rel = item.path.slice(item.path.lastIndexOf('/marketing/') + 1);
+    set({ media: [...(piece.media ?? []), rel] });
+  };
   const over = overLimits(piece);
   const url = publishUrl(piece);
   const spec = CHANNEL_SPECS[piece.channel];
@@ -267,10 +301,51 @@ function PieceEditor({ mk, piece, brand, cwd }: { mk: Mk; piece: MarketingPiece;
         <label className="mk-chip">
           {t('mk.date')} <input type="date" value={piece.date ?? ''} onChange={(e) => set({ date: e.target.value || null, status: e.target.value && piece.status === 'approved' ? 'scheduled' : piece.status })} />
         </label>
+        {piece.date && (
+          <label className="mk-chip">
+            {t('mk.time')} <input type="time" value={piece.time ?? ''} onChange={(e) => set({ time: e.target.value || null })} />
+          </label>
+        )}
         <label className="mk-chip">
           {t('mk.language')} <input className="mk-lang" value={piece.language} maxLength={12} placeholder={firstLanguage(brand) || 'es'} onChange={(e) => set({ language: e.target.value })} />
         </label>
+        {campaigns.length > 0 && (
+          <label className="mk-chip mk-select">
+            <select value={piece.campaign ?? ''} aria-label={t('mk.campaign')} onChange={(e) => set({ campaign: e.target.value || null })}>
+              <option value="">{t('mk.noCampaign')}</option>
+              {campaigns.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            ▾
+          </label>
+        )}
       </div>
+      <div className="mk-row mk-media">
+        {(piece.media ?? []).map((m) => (
+          <MediaThumb key={m} cwd={cwd} path={m} t={t} onRemove={() => set({ media: (piece.media ?? []).filter((x) => x !== m) })} />
+        ))}
+        <button className="btn-ghost small" onClick={() => void attachMedia()}>
+          + {t('mk.addMedia')}
+        </button>
+        {piece.by && <small className="mk-by">{t('mk.by', { name: piece.by })}</small>}
+      </div>
+      {(piece.publishing || piece.publishError || piece.publishedUrl) && (
+        <p className={`mk-publish-state ${piece.publishError ? 'err' : ''}`} role="status">
+          {piece.publishing
+            ? t('mk.publishing', { time: new Date(piece.publishing.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })
+            : piece.publishError
+              ? t('mk.publishError', { why: piece.publishError })
+              : null}
+          {piece.publishedUrl && !piece.publishing && (
+            <button className="bs-link" onClick={() => window.open(piece.publishedUrl!, '_blank')}>
+              {t('mk.seePost')} ↗
+            </button>
+          )}
+        </p>
+      )}
       <label className="mk-bfield mk-brief-field">
         <span>{t('mk.brief')}</span>
         <textarea className="mk-brief" rows={2} value={piece.brief} placeholder={t('mk.briefPh')} onChange={(e) => set({ brief: e.target.value })} />
@@ -281,7 +356,7 @@ function PieceEditor({ mk, piece, brand, cwd }: { mk: Mk; piece: MarketingPiece;
           {over.length > 0 && <p className="mk-over">{t('mk.over', { what: over.join(', ') })}</p>}
         </div>
         <div className="mk-preview" aria-label={t('mk.preview')}>
-          <Preview piece={piece} brand={brand} />
+          <Preview piece={piece} brand={brand} cwd={cwd} />
         </div>
       </div>
       <div className="mk-actions">
@@ -768,7 +843,7 @@ export function MarketingView() {
   const t = useT();
   const project = useStore((s) => s.projects.find((p) => p.id === s.settings.activeProjectId));
   const captureTab = useStore((s) => s.info?.capture?.mkTab ?? null);
-  const [tab, setTab] = useState<Tab>((captureTab as Tab | null) ?? ((localStorage.getItem('alchemist.mkTab') as Tab | null) ?? 'studio'));
+  const [tab, setTab] = useState<Tab>((captureTab as Tab | null) ?? ((localStorage.getItem('alchemist.mkTab') as Tab | null) ?? 'campaigns'));
   const [selected, setSelected] = useState<string | null>(null);
   const mk = useMarketing(project?.cwd ?? null);
   useEffect(() => {
@@ -797,9 +872,9 @@ export function MarketingView() {
           {t('mode.marketing')} <span>· {project.name}</span>
         </h2>
         <nav className="mk-tabs" role="tablist">
-          {(['studio', 'calendar', 'brand', 'team'] as const).map((x) => (
+          {(['campaigns', 'studio', 'calendar', 'brand', 'team', 'founder'] as const).map((x) => (
             <button key={x} role="tab" aria-selected={tab === x} className={tab === x ? 'on' : ''} onClick={() => go(x)}>
-              {t(`mk.tab.${x}` as never)}
+              {x === 'founder' ? 'Founder Studio' : t(`mk.tab.${x}` as never)}
               {x === 'studio' && mk.drafts.length > 0 && mk.data && mk.drafts.some((d) => !mk.data!.pieces.some((p) => p.source === d.file)) && <span className="mk-dot" aria-hidden />}
             </button>
           ))}
@@ -808,10 +883,26 @@ export function MarketingView() {
           {mk.saving ? t('mk.saving') : mk.data ? t('mk.saved') : ''}
         </span>
       </header>
-      {!mk.data ? (
+      {tab === 'founder' ? (
+        <FounderStudio key={project.cwd} projectId={project.id} cwd={project.cwd} projectName={project.name} />
+      ) : !mk.data ? (
         <div className="panel-empty">
           <span className="spin" />
         </div>
+      ) : tab === 'campaigns' ? (
+        <Campaigns
+          data={mk.data}
+          cwd={project.cwd}
+          update={mk.update}
+          open={(id) => {
+            setSelected(id);
+            go('studio');
+          }}
+          newPiece={(channel, fields) => {
+            setSelected(addPiece(mk, channel, mk.data!.brand, fields));
+            go('studio');
+          }}
+        />
       ) : tab === 'studio' ? (
         <Studio mk={mk} data={mk.data} cwd={project.cwd} selected={selected} setSelected={setSelected} />
       ) : tab === 'calendar' ? (

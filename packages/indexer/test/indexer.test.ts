@@ -10,7 +10,7 @@ let now: number;
 beforeAll(() => {
   fx = buildFixtures();
   now = fx.liveNow;
-  const indexer = new Indexer({ dbPath: fx.dbPath, claudeRoot: fx.claudeRoot, codexRoot: fx.codexRoot, geminiRoot: fx.geminiRoot, grokRoot: fx.grokRoot, now: () => now });
+  const indexer = new Indexer({ dbPath: fx.dbPath, claudeRoot: fx.claudeRoot, codexRoot: fx.codexRoot, geminiRoot: fx.geminiRoot, grokRoot: fx.grokRoot, kimiRoot: fx.kimiRoot, kimiLegacyRoot: fx.kimiLegacyRoot, now: () => now });
   const first = indexer.indexAll();
   expect(first).toEqual({ indexed: 4, skipped: 0, removed: 0 });
   expect(indexer.indexAll()).toEqual({ indexed: 0, skipped: 4, removed: 0 });
@@ -142,8 +142,8 @@ describe('search', () => {
 });
 
 describe('projectCwd', () => {
-  it('files Arena worktree sessions under their project', () => {
-    expect(projectCwd('/Users/me/app/.alchemist/worktrees/add-dark-mode-x1/1-claude-code')).toBe('/Users/me/app');
+  it('files worktree sessions under their project', () => {
+    expect(projectCwd('/Users/me/app/.alchemist/worktrees/bots-x1/coder-1')).toBe('/Users/me/app');
     expect(projectCwd('/Users/me/app/.alchemist/worktrees/t/2-codex/src')).toBe('/Users/me/app');
     expect(projectCwd('C:\\code\\app\\.alchemist\\worktrees\\t\\a')).toBe('C:\\code\\app');
     expect(projectCwd('/Users/me/app')).toBe('/Users/me/app');

@@ -2,8 +2,8 @@ import type { MainWords } from '.';
 
 export const zhCN: MainWords = {
   menu: {
-    settings: '设置…', file: '文件', newConversation: '新建对话', newProject: '新建项目…', openFolder: '打开文件夹…', newTerminal: '新建终端', openProject: '打开项目…', closeTab: '关闭标签页',
-    view: '视图', agents: '智能体', arena: '竞技场', code: '代码', split: '分屏', terminal: '终端', history: '历史记录', bots: '组织', marketing: '营销', board: '看板', autopilot: '自动驾驶', sidebar: '显示/隐藏侧边栏', agentPanel: '显示/隐藏智能体面板',
+    settings: '设置…', file: '文件', newConversation: '新建对话', newProject: '新建项目…', openFolder: '打开文件夹…', installCli: '在 PATH 中安装“alchemist”命令', newTerminal: '新建终端', openProject: '打开项目…', closeTab: '关闭标签页',
+    view: '视图', agents: '智能体', research: '研究', code: '代码', split: '分屏', terminal: '终端', history: '历史记录', bots: '组织', marketing: '营销', board: '看板', media: '媒体', autopilot: '自动驾驶', sidebar: '显示/隐藏侧边栏', agentPanel: '显示/隐藏智能体面板',
     palette: '命令面板…', search: '搜索对话', welcome: '欢迎…', website: 'Alchemist Coder 网站', issue: '报告问题', star: '在 GitHub 上加星标',
   },
   autopilot: {
@@ -67,6 +67,15 @@ export const zhCN: MainWords = {
       reportText: '循环报告。',
       end: '结束',
     },
+  },
+  cli: {
+    installed: (link: string) => `alchemist 命令已安装：${link}`,
+    use: '在终端中打开文件和文件夹：alchemist <路径>、alchemist file.ts:12，或用 alchemist . 打开当前文件夹。',
+    addToPath: (dir: string) => `${dir} 还不在你的 PATH 中。将这一行添加到 ~/.zshrc（或你的 shell 配置文件），然后打开新终端：\nexport PATH="${dir}:$PATH"`,
+    taken: (link: string) => `${link} 已存在且不属于 Alchemist Coder：未做任何更改。`,
+    failed: '无法安装 alchemist 命令。',
+    missing: (path: string) => `未找到：${path}`,
+    outside: (path: string) => `Alchemist 不会打开整个主文件夹或系统文件夹：${path}`,
   },
   host: {
     telegramTest: '✓ Alchemist Coder：你的自动化通知会这样发送给你。',

@@ -108,17 +108,20 @@ function flatChoices(option: SessionConfigOption): Array<{ value: string; label:
   return option.options.flatMap((o) => ('options' in o ? o.options : [o])).map((o) => ({ value: o.value, label: o.name }));
 }
 
-const VENDORS = new Set(['claude', 'gpt', 'grok', 'gemini', 'openai', 'anthropic', 'models']);
+// Words that name a vendor or product rather than a model family ("kimi-code/k3.1-pro" is no "code" model).
+const VENDORS = new Set(['claude', 'gpt', 'grok', 'gemini', 'openai', 'anthropic', 'models', 'kimi', 'code']);
 
 /**
  * Maps a provider model id onto the agent's own choices: exact, then without suffixes like
- * "[1m]", then by family name ("claude-opus-5" → "opus[1m]"). No match leaves the agent's default.
+ * "[1m]" or a snapshot date ("claude-haiku-4-5" → "claude-haiku-4-5-20251001"), then by family name
+ * ("claude-opus-5" → "opus[1m]"). No match leaves the agent's default.
  */
 export function pickChoice(choices: Array<{ value: string }>, wanted: string): string | null {
   if (!wanted || wanted === 'default') return null;
   const base = (v: string) => v.toLowerCase().replace(/\[.*?\]/g, '').replace(/^models\//, '');
+  const undated = (v: string) => base(v).replace(/-\d{8}$/, '');
   const w = base(wanted);
-  const exact = choices.find((c) => c.value === wanted) ?? choices.find((c) => base(c.value) === w);
+  const exact = choices.find((c) => c.value === wanted) ?? choices.find((c) => base(c.value) === w) ?? choices.find((c) => undated(c.value) === undated(wanted));
   if (exact) return exact.value;
   const tokens = w.split(/[-_/:.\s]+/).filter((t) => t.length >= 4 && !VENDORS.has(t) && !/^\d/.test(t));
   const family = choices.find((c) => tokens.some((t) => base(c.value).split(/[-_/:.\s]+/).includes(t)));
@@ -537,6 +540,8 @@ class AcpRun extends RunBase {
   private async applyModel(model: string) {
     const option = this.modelOption();
     if (!option) return;
+    // Already on it (a launch flag such as `gemini -m` picked it): a family match must not switch it away.
+    if (option.type === 'select' && option.currentValue.toLowerCase() === model.toLowerCase()) return;
     const value = pickChoice(flatChoices(option), model);
     if (!value) return;
     try {

@@ -304,7 +304,7 @@ function RailGauge({ g, now, open, onToggle }: { g: Gauge; now: number; open: bo
     <button
       className={`gauge ${g.id} ${g.hit ? 'hit' : ''} ${g.stale ? 'stale' : ''} ${bump ? 'bump' : ''}`}
       title={lines.join('\n')}
-      aria-label={lines.join('. ')}
+      aria-label={lines.map((l) => (/[.!?…:]$/.test(l) ? l : `${l}.`)).join(' ')}
       aria-expanded={open}
       aria-haspopup="dialog"
       onClick={onToggle}

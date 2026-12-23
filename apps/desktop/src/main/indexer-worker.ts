@@ -1,11 +1,16 @@
 import { parentPort, workerData } from 'node:worker_threads';
-import { Indexer } from '@alchemist-coder/indexer';
+import { compact, Indexer } from '@alchemist-coder/indexer';
 
 // Runs off the main thread: the first full index of a large history takes a while.
 const { dbPath, backupRoot } = workerData as { dbPath: string; backupRoot: string | null };
 const post = (message: unknown) => parentPort?.postMessage(message);
 
 const indexer = new Indexer({ dbPath, backupRoot, onError: (error, context) => post({ type: 'error', message: `${context}: ${String(error)}` }) });
+try {
+  compact(indexer.db);
+} catch (error) {
+  post({ type: 'error', message: `compact: ${String(error)}` });
+}
 post({ type: 'db-ready' });
 indexer.indexAll((progress) => post({ type: 'progress', progress }));
 post({ type: 'ready' });

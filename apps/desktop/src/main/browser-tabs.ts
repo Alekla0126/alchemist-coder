@@ -14,12 +14,13 @@ export function partitionFor(project: string): string {
 }
 
 /**
- * The user agent the built-in browser sends: Chromium's own, without the app's and Electron's tokens.
- * Google refuses "Sign in with Google" from what it takes for an embedded browser (disallowed_useragent),
- * and those two tokens are how it tells. Nothing else changes: it says the Chrome it really is.
+ * The user agent the built-in browser sends: Chromium's own with its Electron token, without the app's
+ * name. Google turns away a sign-in (to Google itself and "Continue with Google" alike) from a browser that
+ * claims to be plain Chrome and isn't ("this browser or app may not be secure"); saying it's Electron, the
+ * same sign-in goes on to Google's usual checks.
  */
 export function browserUserAgent(electronUserAgent: string): string {
-  return electronUserAgent.replace(/\s(?:Electron|AlchemistCoder|Alchemist[ -]?Coder)\/\S+/gi, '').replace(/\s{2,}/g, ' ').trim();
+  return electronUserAgent.replace(/\s(?:AlchemistCoder|Alchemist[ -]?Coder(?: Personal)?)\/\S+/gi, '').replace(/\s{2,}/g, ' ').trim();
 }
 
 /** The Accept-Language a page sees: the system's languages, most preferred first (Chrome's own format). */

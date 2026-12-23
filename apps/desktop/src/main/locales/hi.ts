@@ -2,8 +2,8 @@ import type { MainWords } from '.';
 
 export const hi: MainWords = {
   menu: {
-    settings: 'सेटिंग्स…', file: 'फ़ाइल', newConversation: 'नई बातचीत', newProject: 'नया प्रोजेक्ट…', openFolder: 'फ़ोल्डर खोलें…', newTerminal: 'नया टर्मिनल', openProject: 'प्रोजेक्ट खोलें…', closeTab: 'टैब बंद करें',
-    view: 'व्यू', agents: 'एजेंट', arena: 'एरीना', code: 'कोड', split: 'स्प्लिट', terminal: 'टर्मिनल', history: 'इतिहास', bots: 'संगठन', marketing: 'मार्केटिंग', board: 'बोर्ड', autopilot: 'ऑटोपायलट', sidebar: 'साइडबार दिखाएँ/छिपाएँ', agentPanel: 'एजेंट पैनल दिखाएँ/छिपाएँ',
+    settings: 'सेटिंग्स…', file: 'फ़ाइल', newConversation: 'नई बातचीत', newProject: 'नया प्रोजेक्ट…', openFolder: 'फ़ोल्डर खोलें…', installCli: 'PATH में \'alchemist\' कमांड इंस्टॉल करें', newTerminal: 'नया टर्मिनल', openProject: 'प्रोजेक्ट खोलें…', closeTab: 'टैब बंद करें',
+    view: 'व्यू', agents: 'एजेंट', research: 'अनुसंधान', code: 'कोड', split: 'स्प्लिट', terminal: 'टर्मिनल', history: 'इतिहास', bots: 'संगठन', marketing: 'मार्केटिंग', board: 'बोर्ड', media: 'मीडिया', autopilot: 'ऑटोपायलट', sidebar: 'साइडबार दिखाएँ/छिपाएँ', agentPanel: 'एजेंट पैनल दिखाएँ/छिपाएँ',
     palette: 'कमांड पैलेट…', search: 'बातचीत खोजें', welcome: 'स्वागत…', website: 'Alchemist Coder वेबसाइट', issue: 'समस्या रिपोर्ट करें', star: 'GitHub पर स्टार दें',
   },
   autopilot: {
@@ -67,6 +67,15 @@ export const hi: MainWords = {
       reportText: 'चक्र की रिपोर्ट।',
       end: 'अंत',
     },
+  },
+  cli: {
+    installed: (link: string) => `alchemist कमांड इंस्टॉल हो गई: ${link}`,
+    use: 'टर्मिनल से फ़ाइलें और फ़ोल्डर खोलें: alchemist <पथ>, alchemist file.ts:12, या मौजूदा फ़ोल्डर के लिए alchemist .',
+    addToPath: (dir: string) => `${dir} अभी आपके PATH में नहीं है। यह पंक्ति ~/.zshrc (या अपने शेल की फ़ाइल) में जोड़ें और नया टर्मिनल खोलें:\nexport PATH="${dir}:$PATH"`,
+    taken: (link: string) => `${link} पहले से मौजूद है और Alchemist Coder का नहीं है: कुछ नहीं बदला गया।`,
+    failed: 'alchemist कमांड इंस्टॉल नहीं हो सकी।',
+    missing: (path: string) => `नहीं मिला: ${path}`,
+    outside: (path: string) => `Alchemist पूरा होम फ़ोल्डर या सिस्टम फ़ोल्डर नहीं खोलता: ${path}`,
   },
   host: {
     telegramTest: '✓ Alchemist Coder: आपके ऑटोमेशन की सूचनाएँ आप तक ऐसे पहुँचेंगी।',

@@ -19,7 +19,7 @@ export interface TreeChange {
 
 /** Git's name for a file that doesn't exist, on either side of a change. */
 const ZERO = /^0+$/;
-/** Arena worktrees are other checkouts: never part of a project's snapshot. */
+/** Agents' worktrees are other checkouts: never part of a project's snapshot. */
 const PATHSPEC = ['--', '.', ':(exclude).alchemist'];
 
 /**

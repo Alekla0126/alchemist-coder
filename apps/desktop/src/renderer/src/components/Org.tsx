@@ -27,6 +27,7 @@ import { QuestionForm } from './QuestionForm';
 import { closeDrawer, openOrgNavigation, toggleSidebar, useViewport, type OrgSection } from '../layout';
 import { organizationTasks } from '../org-navigation';
 import { botState } from '../org-model';
+import { orgEngineOf, orgEngines, type OrgEngine } from '../org-engine';
 import { openMember } from '../actions/org';
 
 type T = ReturnType<typeof useT>;
@@ -557,7 +558,7 @@ function NavigationSection({ section, title, count, action, children }: { sectio
   const requested = useViewport((v) => v.orgSection);
   useEffect(() => { if (requested === section) setExpanded(true); }, [requested, section]);
   return <section className={`org-nav-section ${expanded ? 'expanded' : ''}`} aria-labelledby={`org-nav-${section}`}>
-    <div className="sec arena-sec">
+    <div className="sec sec-row">
       <button id={`org-nav-${section}`} className="org-section-toggle" aria-expanded={expanded} aria-controls={`org-nav-${section}-list`} onClick={() => setExpanded(!expanded)}>
         <Icon name={expanded ? 'chevronDown' : 'chevronRight'} size={12} /><span>{title}</span><small>{count}</small>
       </button>
@@ -571,9 +572,9 @@ function NavigationSection({ section, title, count, action, children }: { sectio
 export function OrgNavigationRail() {
   const t = useT();
   return <nav className="org-navigation-rail" aria-label={t('org.navigation')}>
-    {(['agents', 'tasks', 'assignments'] as const).map((section) => <button key={section} onClick={() => openOrgNavigation(section)} aria-controls={`org-nav-${section}-list`} aria-label={t('org.navigation.open', { section: t(section === 'agents' ? 'org.agents' : section === 'tasks' ? 'arena.tasks' : 'bots.teams') })}>
+    {(['agents', 'tasks', 'assignments'] as const).map((section) => <button key={section} onClick={() => openOrgNavigation(section)} aria-controls={`org-nav-${section}-list`} aria-label={t('org.navigation.open', { section: t(section === 'agents' ? 'org.agents' : section === 'tasks' ? 'org.tasks' : 'bots.teams') })}>
       <Icon name={section === 'agents' ? 'agents' : section === 'tasks' ? 'board' : 'bots'} size={18} />
-      <span>{t(section === 'agents' ? 'org.agents' : section === 'tasks' ? 'arena.tasks' : 'bots.teams')}</span>
+      <span>{t(section === 'agents' ? 'org.agents' : section === 'tasks' ? 'org.tasks' : 'bots.teams')}</span>
     </button>)}
   </nav>;
 }
@@ -730,8 +731,8 @@ export function OrgSidebar() {
         ))}
       </div>
       </NavigationSection>
-      <NavigationSection section="tasks" title={t('arena.tasks')} count={tasks.length}>
-        <div className="tree org-task-list" role="list" aria-label={t('arena.tasks')}>
+      <NavigationSection section="tasks" title={t('org.tasks')} count={tasks.length}>
+        <div className="tree org-task-list" role="list" aria-label={t('org.tasks')}>
           {!tasks.length && <p className="empty">{t('org.navigation.noTasks')}</p>}
           {tasks.map(({ team, bot }) => <div key={`${team.id}/${bot.id}`} role="listitem">
             <button className={`org-task-row ${activeTeamId === team.id && activeBotId === bot.id ? 'sel' : ''}`} data-row aria-current={activeTeamId === team.id && activeBotId === bot.id} onClick={() => openAssignment(team, bot.id)} onKeyDown={(e) => rowKeys(e, () => openAssignment(team, bot.id))} title={`${bot.task}\n${bot.name} · ${team.title || team.goal}`}>
@@ -1033,7 +1034,7 @@ function OrgHome() {
     localStorage.setItem(ORG_LIVE_KEY, to === 'live' ? '1' : '0');
     localStorage.setItem(ORG_MAP_KEY, to === 'map' ? '1' : '0');
   };
-  const views = <div className="org-view-nav"><ViewSwitch shown={office ? 'office' : shown} onView={view} /><button className="btn-ghost small org-config-entry" aria-label={t('org.config.title')} onClick={() => openOrgSettings()}><Icon name="settings" size={14} />{t('org.config.short')}</button></div>;
+  const views = <div className="org-view-nav"><ViewSwitch shown={office ? 'office' : shown} onView={view} /><EngineSwitch /><button className="btn-ghost small org-config-entry" aria-label={t('org.config.title')} onClick={() => openOrgSettings()}><Icon name="settings" size={14} />{t('org.config.short')}</button></div>;
   // What needs you, from the office: the chart for now (your saved view stays the office), scrolled to
   // the inbox once it's drawn.
   const toInbox = useRef(false);
@@ -1110,6 +1111,45 @@ function OrgHome() {
 type OrgShown = 'office' | 'chart' | 'map' | 'live';
 
 /** How the organization shows: the one-screen office, or one of the detailed views (chart, map, live). */
+/** The agent CLI the whole organization runs on (Claude Code, Kimi Code…), switched in one click. */
+function EngineSwitch() {
+  const t = useT();
+  const configs = useStore((s) => s.botConfigs);
+  const catalog = useStore((s) => s.catalog);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!catalog) void useStore.getState().loadCatalog();
+  }, [catalog]);
+  const engines = orgEngines(catalog, configs);
+  const current = orgEngineOf(configs);
+  if (!configs.length || engines.length < 2) return null;
+  const pick = async (engine: OrgEngine) => {
+    setBusy(true);
+    try {
+      const botConfigs = await window.alchemist.setOrgEngine({ harnessId: engine.harnessId, providerId: engine.providerId, models: engine.models });
+      useStore.setState({ botConfigs });
+      toast(t('org.engineMoved', { n: botConfigs.length, name: engine.label }), undefined, 5000);
+    } catch (e) {
+      toast(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="org-engine">
+      <span className="composer-note">{t('org.engine')}</span>
+      <div className="lv-view" role="group" aria-label={t('org.engine')}>
+        {engines.map((e) => (
+          <button key={e.harnessId} aria-pressed={current === e.harnessId} className={current === e.harnessId ? 'on' : ''} disabled={busy} onClick={() => current !== e.harnessId && void pick(e)}>
+            {current === e.harnessId && <span aria-hidden>✓ </span>}
+            {e.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function ViewSwitch({ shown, onView }: { shown: OrgShown; onView: (to: OrgShown) => void }) {
   const t = useT();
   return (

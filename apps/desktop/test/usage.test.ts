@@ -82,6 +82,17 @@ describe('plan usage', () => {
     expect(second!.windows[0]).toMatchObject({ messages: 3, outputTokens: 5 + 258 + 40 });
   });
 
+  it('keeps counting past a line separator inside a record and past records larger than one read', async () => {
+    const h = { ...homes, claudeProjects: join(root, 'big', 'projects') };
+    mkdirSync(join(h.claudeProjects, '-work-app'), { recursive: true });
+    const huge = { type: 'user', timestamp: iso(1), message: { role: 'user', content: 'x'.repeat(3 * 1024 * 1024) } };
+    const separator = { type: 'user', timestamp: iso(1), message: { role: 'user', content: 'one two' } };
+    writeFileSync(join(h.claudeProjects, '-work-app', 's3.jsonl'), jsonl([reply('b1', 1, 7), huge, reply('b2', 1, 11), separator, reply('b3', 1, 13), { ...reply('b4', 1, 17), quotaLimits: { rateLimitType: 'seven_day', resetsAt: (now + 7_200_000) / 1000 } }]));
+    const u = await claudeUsage(h, now);
+    expect(u!.windows[0]).toMatchObject({ messages: 4, outputTokens: 7 + 11 + 13 + 17 });
+    expect(u!.limit).toEqual({ type: 'seven_day', resetsAt: now + 7_200_000 });
+  });
+
   it('reads the Codex plan and both windows from the newest session', async () => {
     const u = await codexUsage(homes, now);
     expect(u).toEqual({
@@ -258,6 +269,52 @@ describe('formats of each CLI version', () => {
       { label: 'Daily boost', minutes: 1440, used: 5, limit: 50, percent: 10, resetsAt: 1791500000_000 },
     ]);
     expect(parseKimiUsage({})).toEqual([]);
+  });
+
+  it('reads the managed subscription ratios, including optional monthly limits', () => {
+    const at = Date.parse('2026-11-08T00:00:00Z');
+    expect(
+      parseKimiUsage(
+        {
+          usages: {
+            limit_5h: { used_ratio: 0.425, reset_time: '2026-11-08T05:00:00Z' },
+            limit_7d: { used_ratio: 12.5, reset_time: '2026-11-15T00:00:00Z' },
+            limit_month_total: { used_ratio: 0.1 },
+            limit_month_code: { used_ratio: 0 },
+          },
+        },
+        at,
+      ),
+    ).toEqual([
+      { label: '5h limit', minutes: 300, used: 42.5, limit: 100, percent: 42.5, resetsAt: Date.parse('2026-11-08T05:00:00Z') },
+      { label: 'Weekly limit', minutes: null, used: 12.5, limit: 100, percent: 12.5, resetsAt: Date.parse('2026-11-15T00:00:00Z') },
+      { label: 'Monthly limit', minutes: 43200, used: 10, limit: 100, percent: 10, resetsAt: null },
+      { label: 'Monthly code limit', minutes: 43200, used: 0, limit: 100, percent: 0, resetsAt: null },
+    ]);
+  });
+
+  it('follows the legacy credential until the new CLI writes its own', async () => {
+    const { kimiHome } = await import('../src/main/usage');
+    const home = mkdtempSync(join(tmpdir(), 'kimi-homes-'));
+    const current = join(home, '.kimi-code');
+    const legacy = join(home, '.kimi');
+    const previous = process.env.KIMI_CODE_HOME;
+    delete process.env.KIMI_CODE_HOME;
+    try {
+      mkdirSync(current);
+      mkdirSync(join(legacy, 'credentials'), { recursive: true });
+      writeFileSync(join(legacy, 'credentials', 'kimi-code.json'), '{}');
+      expect(kimiHome(home)).toBe(legacy);
+      mkdirSync(join(current, 'credentials'));
+      writeFileSync(join(current, 'credentials', 'kimi-code.json'), '{}');
+      expect(kimiHome(home)).toBe(current);
+      process.env.KIMI_CODE_HOME = join(home, 'custom');
+      expect(kimiHome(home)).toBe(join(home, 'custom'));
+    } finally {
+      if (previous == null) delete process.env.KIMI_CODE_HOME;
+      else process.env.KIMI_CODE_HOME = previous;
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 
   it('asks Kimi only with a current sign-in from its CLI, and says when its numbers are waiting for it', async () => {

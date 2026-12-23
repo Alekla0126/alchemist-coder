@@ -2,8 +2,8 @@ import type { MainWords } from '.';
 
 export const ptBR: MainWords = {
   menu: {
-    settings: 'Configurações…', file: 'Arquivo', newConversation: 'Nova conversa', newProject: 'Novo projeto…', openFolder: 'Abrir pasta…', newTerminal: 'Novo terminal', openProject: 'Abrir projeto…', closeTab: 'Fechar aba',
-    view: 'Visualizar', agents: 'Agentes', arena: 'Arena', code: 'Código', split: 'Dividido', terminal: 'Terminal', history: 'Histórico', bots: 'Organização', marketing: 'Marketing', board: 'Quadro', autopilot: 'Piloto automático', sidebar: 'Mostrar ou ocultar barra lateral', agentPanel: 'Mostrar ou ocultar painel do agente',
+    settings: 'Configurações…', file: 'Arquivo', newConversation: 'Nova conversa', newProject: 'Novo projeto…', openFolder: 'Abrir pasta…', installCli: 'Instalar o comando \'alchemist\' no PATH', newTerminal: 'Novo terminal', openProject: 'Abrir projeto…', closeTab: 'Fechar aba',
+    view: 'Visualizar', agents: 'Agentes', research: 'Pesquisa', code: 'Código', split: 'Dividido', terminal: 'Terminal', history: 'Histórico', bots: 'Organização', marketing: 'Marketing', board: 'Quadro', media: 'Mídia', autopilot: 'Piloto automático', sidebar: 'Mostrar ou ocultar barra lateral', agentPanel: 'Mostrar ou ocultar painel do agente',
     palette: 'Paleta de comandos…', search: 'Pesquisar conversas', welcome: 'Boas-vindas…', website: 'Site do Alchemist Coder', issue: 'Relatar um problema', star: 'Dar uma estrela no GitHub',
   },
   autopilot: {
@@ -67,6 +67,15 @@ export const ptBR: MainWords = {
       reportText: 'Relatório do ciclo.',
       end: 'Fim',
     },
+  },
+  cli: {
+    installed: (link: string) => `O comando alchemist está instalado: ${link}`,
+    use: 'Abra arquivos e pastas pelo terminal: alchemist <caminho>, alchemist arquivo.ts:12, ou alchemist . para a pasta em que você está.',
+    addToPath: (dir: string) => `${dir} ainda não está no seu PATH. Adicione esta linha ao ~/.zshrc (ou ao arquivo do seu shell) e abra um novo terminal:\nexport PATH="${dir}:$PATH"`,
+    taken: (link: string) => `${link} já existe e não é do Alchemist Coder: nada foi alterado.`,
+    failed: 'Não foi possível instalar o comando alchemist.',
+    missing: (path: string) => `Não encontrado: ${path}`,
+    outside: (path: string) => `O Alchemist não abre sua pasta pessoal inteira nem pastas do sistema: ${path}`,
   },
   host: {
     telegramTest: '✓ Alchemist Coder: é assim que os avisos das suas automações vão chegar até você.',

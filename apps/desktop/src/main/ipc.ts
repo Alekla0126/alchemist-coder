@@ -13,7 +13,6 @@ import { PERMISSION_MODES } from './bots';
 import type { SettingsStore } from './settings';
 import type { RunnerManager } from './runner';
 import type { BrowserHost } from './browser';
-import type { TaskManager } from './tasks';
 import type { PreviewServer } from './preview';
 import type { ExtensionsHub } from './hub';
 import type { BackupService } from './backup';
@@ -25,12 +24,13 @@ import type { TerminalManager } from './terminals';
 import type { Voice } from './voice';
 import { browsableRoot, type Workspace } from './workspace';
 import { createProjectFolder } from './new-project';
-import { loadMarketing, readDrafts, saveMarketing } from './marketing';
+import { cleanMarketing, loadMarketing, mergeMarketing, readDrafts, saveMarketing } from './marketing';
 import { createActions, listActions, type BoardService } from './board';
 import type { AutomationHost } from './automation-host';
 import { listSubagents } from './subagents';
 import { gitAction, gitOverview } from './git-overview';
 import { showAttention } from './dock';
+import type { MediaService } from './media';
 
 const text = (value: unknown, name: string, max = 512): string => {
   if (typeof value !== 'string' || value.length === 0 || value.length > max) throw new Error(`Invalid ${name}`);
@@ -64,7 +64,6 @@ export interface IpcDeps {
   progress: () => IndexProgress;
   onRendered: () => void;
   runner: RunnerManager;
-  tasks: TaskManager;
   preview: PreviewServer;
   hub: ExtensionsHub;
   backup: BackupService;
@@ -73,6 +72,7 @@ export interface IpcDeps {
   exportSession: (sessionId: string, format: ExportFormat) => Promise<string | null>;
   workspace: Workspace;
   terminals: TerminalManager;
+  media: MediaService;
   voice: Voice;
   /** The app's data folder. */
   dataDir: string;
@@ -142,9 +142,12 @@ export function registerIpc(deps: IpcDeps): void {
   ipcMain.handle(Channels.chooseFolder, (e, title: unknown, defaultPath: unknown) => pickFolder(e, title, defaultPath));
   // Marketing lives in each project's marketing/ folder; only folders of your projects are touched.
   ipcMain.handle(Channels.marketingLoad, (_e, cwd: unknown) => loadMarketing(deps.workspace.projectFolder(cwd)));
-  ipcMain.handle(Channels.marketingSave, (_e, cwd: unknown, data: unknown) => {
+  ipcMain.handle(Channels.marketingSave, (_e, cwd: unknown, data: unknown, removed: unknown) => {
     if (JSON.stringify(data ?? null).length > 8_000_000) throw new Error('Too much marketing content to save at once');
-    return saveMarketing(deps.workspace.projectFolder(cwd), data);
+    const root = deps.workspace.projectFolder(cwd);
+    const r = (removed && typeof removed === 'object' ? removed : {}) as Record<string, unknown>;
+    const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 5000) : []);
+    return saveMarketing(root, mergeMarketing(loadMarketing(root), cleanMarketing(data), { pieces: ids(r.pieces), campaigns: ids(r.campaigns) }));
   });
   ipcMain.handle(Channels.marketingDrafts, (_e, cwd: unknown) => readDrafts(deps.workspace.projectFolder(cwd)));
   ipcMain.handle(Channels.boardLoad, () => deps.board.get());
@@ -269,6 +272,10 @@ export function registerIpc(deps: IpcDeps): void {
   ipcMain.handle(Channels.browserState, () => deps.browser.state());
   ipcMain.on(Channels.browserBounds, (_e, value: unknown) => deps.browser.setBounds(bounds(value)));
   ipcMain.handle(Channels.browserOpen, (_e, url: unknown) => deps.browser.open(text(url, 'address', 4096)));
+  ipcMain.handle(Channels.browserOpenExternal, (e, target: unknown, browser: unknown) => {
+    if (!e.senderFrame || e.senderFrame !== e.sender.mainFrame) throw new Error('Invalid browser frame');
+    return deps.browser.openExternal(target, browser, e.sender);
+  });
   ipcMain.handle(Channels.browserBack, () => deps.browser.back());
   ipcMain.handle(Channels.browserForward, () => deps.browser.forward());
   ipcMain.handle(Channels.browserReload, () => deps.browser.reload());
@@ -302,6 +309,11 @@ export function registerIpc(deps: IpcDeps): void {
   ipcMain.handle(Channels.showMenu, (e, items: unknown) => showMenu(e.sender, items));
   // Reveal (never open) and only paths inside your projects.
   ipcMain.handle(Channels.revealPath, (_e, path: unknown) => shell.showItemInFolder(deps.workspace.resolveInside(path)));
+  ipcMain.handle(Channels.mediaStatus, () => deps.media.status());
+  ipcMain.handle(Channels.mediaStart, (_e, request: unknown) => deps.media.start(request));
+  ipcMain.handle(Channels.mediaStop, (_e, target: unknown) => deps.media.stop(target));
+  ipcMain.handle(Channels.mediaCloud, (_e, config: unknown) => deps.media.setCloud(config));
+  ipcMain.handle(Channels.mediaList, (_e, cwd: unknown) => deps.media.list(cwd));
   ipcMain.handle(Channels.copyText, (_e, value: unknown) => {
     if (typeof value === 'string' && value.length <= 1_000_000) clipboard.writeText(value);
   });
@@ -339,16 +351,6 @@ export function registerIpc(deps: IpcDeps): void {
     const dir = deps.backup.root();
     if (dir) shell.showItemInFolder(join(dir, 'README.md'));
   });
-  ipcMain.handle(Channels.tasks, (_e, cwd: unknown) => deps.tasks.list(cwd));
-  ipcMain.handle(Channels.createTask, (_e, cwd: unknown, prompt: unknown) => deps.tasks.create(cwd, prompt));
-  ipcMain.handle(Channels.planTask, (_e, id: unknown, planner: unknown) => deps.tasks.plan(text(id, 'task id', 80), planner as never));
-  ipcMain.handle(Channels.editTask, (_e, id: unknown, edit: unknown) => deps.tasks.edit(text(id, 'task id', 80), edit as never));
-  ipcMain.handle(Channels.startTask, (_e, id: unknown, choices: unknown) => deps.tasks.start(text(id, 'task id', 80), choices as never));
-  ipcMain.handle(Channels.stopTask, (_e, id: unknown) => deps.tasks.stop(text(id, 'task id', 80)));
-  ipcMain.handle(Channels.taskDiff, (_e, id: unknown, contestantId: unknown, path: unknown) => deps.tasks.diff(text(id, 'task id', 80), contestantId, path));
-  ipcMain.handle(Channels.mergeTask, (_e, id: unknown, contestantId: unknown, squash: unknown) => deps.tasks.merge(text(id, 'task id', 80), contestantId, squash));
-  ipcMain.handle(Channels.discardTask, (_e, id: unknown) => deps.tasks.discard(text(id, 'task id', 80)));
-  ipcMain.handle(Channels.removeTask, (_e, id: unknown) => deps.tasks.remove(text(id, 'task id', 80)));
   const { workspace, terminals } = deps;
   ipcMain.handle(Channels.listDir, (_e, dir: unknown) => workspace.list(dir));
   ipcMain.handle(Channels.readFile, (_e, path: unknown) => workspace.read(path));
@@ -373,6 +375,7 @@ export function registerIpc(deps: IpcDeps): void {
     return deps.bots.seedOrgGroups(deps.starterGroups?.(list) ?? []);
   });
   ipcMain.handle(Channels.ensureOrg, (_e, agent: unknown, starters: unknown) => deps.bots.ensureOrg(agent, cleanStarters(starters)));
+  ipcMain.handle(Channels.setOrgEngine, (_e, engine: unknown) => deps.bots.setOrgEngine(engine));
   ipcMain.handle(Channels.renewStaff, (_e, agent: unknown, starters: unknown, instructions: unknown, apply: unknown) =>
     deps.bots.renewStaff(agent, cleanStarters(starters), typeof instructions === 'string' ? instructions.slice(0, 8000) : '', apply === true),
   );

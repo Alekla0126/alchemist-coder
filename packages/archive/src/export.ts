@@ -18,7 +18,7 @@ export interface ExportOptions {
   tools?: boolean;
 }
 
-const SOURCE: Record<string, string> = { 'claude-code': 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', grok: 'Grok Build' };
+const SOURCE: Record<string, string> = { 'claude-code': 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', grok: 'Grok Build', kimi: 'Kimi Code' };
 const iso = (ts: number | null) => (ts == null ? '' : new Date(ts).toISOString().replace('T', ' ').slice(0, 16) + ' UTC');
 const money = (n: number | null) => (n == null ? '—' : `$${n.toFixed(n < 1 ? 3 : 2)}`);
 const onlyResults = (e: TranscriptEntry) => e.blocks.length > 0 && e.blocks.every((b) => b.kind === 'tool_result');

@@ -52,6 +52,17 @@ export function contentType(path: string): string {
   return TYPES[extname(path).toLowerCase()] ?? 'application/octet-stream';
 }
 
+/**
+ * The bytes a `Range: bytes=…` header asks for (one range: what `<video>` asks for to start and to
+ * seek); null to send the whole file, 'unsatisfiable' when the range is past its end.
+ */
+export function byteRange(header: string | null | undefined, size: number): { start: number; end: number } | 'unsatisfiable' | null {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header?.trim() ?? '');
+  if (!m || (!m[1] && !m[2])) return null;
+  const [start, end] = m[1] ? [Number(m[1]), m[2] ? Math.min(Number(m[2]), size - 1) : size - 1] : [Math.max(0, size - Number(m[2])), size - 1];
+  return start >= size || start > end ? 'unsatisfiable' : { start, end };
+}
+
 /** Stable, opaque host name for a preview root. */
 export function rootToken(root: string): string {
   return createHash('sha256').update(root).digest('hex').slice(0, 20);

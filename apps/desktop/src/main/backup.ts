@@ -15,6 +15,8 @@ export function historySources(): BackupSources {
     codexRoot: process.env.CODEX_HOME ?? join(homedir(), '.codex'),
     geminiRoot: join(homedir(), '.gemini', 'tmp'),
     grokRoot: join(process.env.GROK_HOME ?? join(homedir(), '.grok'), 'sessions'),
+    kimiRoot: join(homedir(), '.kimi-code', 'sessions'),
+    kimiLegacyRoot: join(homedir(), '.kimi', 'sessions'),
   };
 }
 

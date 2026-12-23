@@ -3,8 +3,9 @@ import { Readable, Writable } from 'node:stream';
 import { AgentSideConnection, ndJsonStream, PROTOCOL_VERSION, RequestError } from '@agentclientprotocol/sdk';
 
 // FAKE_MODES / FAKE_START_MODE: which modes it offers and starts in (like a CLI set to bypassPermissions).
+// FAKE_START_MODEL: the model it starts on (like `grok agent -m …`), even one its list lacks.
 const available = (process.env.FAKE_MODES ?? 'default,acceptEdits,plan').split(',');
-const state = { authed: false, mode: process.env.FAKE_START_MODE ?? 'default', model: 'opus[1m]', effort: 'low', cancelled: false };
+const state = { authed: false, mode: process.env.FAKE_START_MODE ?? 'default', model: process.env.FAKE_START_MODEL ?? 'opus[1m]', effort: 'low', cancelled: false };
 const modes = () => ({ currentModeId: state.mode, availableModes: available.map((id) => ({ id, name: id })) });
 const config = () => [
   { id: 'model', name: 'Model', type: 'select', currentValue: state.model, options: [{ value: 'opus[1m]', name: 'Opus' }, { value: 'sonnet', name: 'Sonnet' }] },

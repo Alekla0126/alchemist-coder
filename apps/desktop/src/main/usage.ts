@@ -1,6 +1,7 @@
 import { closeSync, createReadStream, existsSync, openSync, readdirSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { open } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { emptyUsage, estimateCost, maxUsage, type TokenUsage } from '@alchemist-coder/core';
 import type { ClaudeLimits, CliVersion, KimiUsage, KimiWindow, PlanUsage, UsageWindow } from '../shared/api';
@@ -57,62 +58,113 @@ interface FileTally {
   limits: Array<{ ts: number; type: string; resetsAt: number }>;
 }
 
-/** Reads the lines appended to `file` since the last time (whole lines only). */
+const CHUNK = 1 << 20;
+// The keys looked for, `"usage"` and `"quotaLimits"`, are searched by a tail that starts with a rarer byte than a quote (much faster).
+const USAGE = { head: Buffer.from('"'), tail: Buffer.from('usage"') };
+const LIMITS = { head: Buffer.from('"quota'), tail: Buffer.from('Limits"') };
+const CLOSE = 0x7d; // }
+const CR = 0x0d;
+
+/** One record of a transcript that carries usage or a limit: what it adds to the tally. */
+function tallyLine(line: string, tally: FileTally, since: number) {
+  let o: Record<string, any>;
+  try {
+    o = JSON.parse(line);
+  } catch {
+    return;
+  }
+  const ts = Date.parse(o.timestamp ?? '');
+  if (!Number.isFinite(ts) || ts < since) return;
+  const q = o.quotaLimits;
+  if (q && Number(q.resetsAt)) tally.limits.push({ ts, type: String(q.rateLimitType ?? ''), resetsAt: Number(q.resetsAt) * 1000 });
+  const m = o.message;
+  const u = m?.usage;
+  if (o.type !== 'assistant' || !u) return;
+  const cc = u.cache_creation ?? {};
+  const usage: TokenUsage = {
+    input: Number(u.input_tokens) || 0,
+    output: Number(u.output_tokens) || 0,
+    cacheRead: Number(u.cache_read_input_tokens) || 0,
+    cacheWrite5m: Number(cc.ephemeral_5m_input_tokens ?? (cc.ephemeral_1h_input_tokens == null ? u.cache_creation_input_tokens : 0)) || 0,
+    cacheWrite1h: Number(cc.ephemeral_1h_input_tokens) || 0,
+  };
+  // Claude Code writes one line per content block of a reply; a subagent's first ones carry its count mid-stream.
+  const key = `${m.id ?? ''}:${o.requestId ?? ''}`;
+  const known = m.id ? tally.seen.get(key) : undefined;
+  if (known) {
+    maxUsage(known.usage, usage);
+    known.cost = estimateCost(m.model, known.usage) ?? known.cost;
+    return;
+  }
+  const reply: Reply = { ts, usage, cost: estimateCost(m.model, usage) ?? 0 };
+  if (m.id) tally.seen.set(key, reply);
+  tally.replies.push(reply);
+}
+
+/**
+ * Reads the lines appended to `file` since the last time (whole lines only). Only lines that mention
+ * usage or a limit are decoded: most of a transcript's bytes are tool output that never needs reading.
+ */
 async function tallyFile(file: string, tally: FileTally, since: number): Promise<void> {
   const size = statSync(file, { throwIfNoEntry: false })?.size ?? 0;
   if (size < tally.offset) Object.assign(tally, { offset: 0, replies: [], seen: new Map(), limits: [] }); // rewritten
   if (size === tally.offset) return;
-  let consumed = tally.offset;
-  let partial = false;
-  await eachLine(
-    file,
-    (line) => {
-      // A line still being written (only ever the last one): it and anything after wait for next time.
-      if (partial || !line.endsWith('}')) {
-        partial = true;
-        return;
-      }
-      consumed += Buffer.byteLength(line, 'utf8') + 1;
-      const hasUsage = line.includes('"usage"');
-      const hasLimit = line.includes('"quotaLimits"');
-      if (!hasUsage && !hasLimit) return;
-      let o: Record<string, any>;
-      try {
-        o = JSON.parse(line);
-      } catch {
-        return;
-      }
-      const ts = Date.parse(o.timestamp ?? '');
-      if (!Number.isFinite(ts) || ts < since) return;
-      const q = o.quotaLimits;
-      if (q && Number(q.resetsAt)) tally.limits.push({ ts, type: String(q.rateLimitType ?? ''), resetsAt: Number(q.resetsAt) * 1000 });
-      const m = o.message;
-      const u = m?.usage;
-      if (o.type !== 'assistant' || !u) return;
-      const cc = u.cache_creation ?? {};
-      const usage: TokenUsage = {
-        input: Number(u.input_tokens) || 0,
-        output: Number(u.output_tokens) || 0,
-        cacheRead: Number(u.cache_read_input_tokens) || 0,
-        cacheWrite5m: Number(cc.ephemeral_5m_input_tokens ?? (cc.ephemeral_1h_input_tokens == null ? u.cache_creation_input_tokens : 0)) || 0,
-        cacheWrite1h: Number(cc.ephemeral_1h_input_tokens) || 0,
+  const fh = await open(file, 'r');
+  try {
+    // The unfinished line of one read is moved to the front and the next read lands after it (no copying of whole chunks).
+    let work = Buffer.allocUnsafe(2 * CHUNK);
+    let kept = 0;
+    let pos = tally.offset;
+    let consumed = tally.offset;
+    // A line that doesn't end a record is still being written (only ever the last one): it and anything after wait for next time.
+    const take = (data: Buffer, start: number, end: number, newline: boolean, hits: { usage: number; limits: number }): boolean => {
+      let last = end;
+      if (newline && last > start && data[last - 1] === CR) last--;
+      if (last === start || data[last - 1] !== CLOSE) return false;
+      consumed += end - start + 1;
+      // Where the key next starts in this read (at or after this line), or Infinity.
+      const next = ({ head, tail }: { head: Buffer; tail: Buffer }) => {
+        for (let at = data.indexOf(tail, start + head.length); at !== -1; at = data.indexOf(tail, at + 1)) {
+          if (data.compare(head, 0, head.length, at - head.length, at) === 0) return at - head.length;
+        }
+        return Infinity;
       };
-      // Claude Code writes one line per content block of a reply; a subagent's first ones carry its count mid-stream.
-      const key = `${m.id ?? ''}:${o.requestId ?? ''}`;
-      const known = m.id ? tally.seen.get(key) : undefined;
-      if (known) {
-        maxUsage(known.usage, usage);
-        known.cost = estimateCost(m.model, known.usage) ?? known.cost;
-        return;
+      if (hits.usage < start) hits.usage = next(USAGE);
+      if (hits.limits < start) hits.limits = next(LIMITS);
+      if (hits.usage < last || hits.limits < last) tallyLine(data.toString('utf8', start, last), tally, since);
+      return true;
+    };
+    while (pos < size) {
+      if (work.length - kept < CHUNK) {
+        const bigger = Buffer.allocUnsafe(2 * work.length);
+        work.copy(bigger, 0, 0, kept);
+        work = bigger;
       }
-      const reply: Reply = { ts, usage, cost: estimateCost(m.model, usage) ?? 0 };
-      if (m.id) tally.seen.set(key, reply);
-      tally.replies.push(reply);
-    },
-    tally.offset,
-    size - 1,
-  );
-  tally.offset = consumed;
+      const { bytesRead } = await fh.read(work, kept, Math.min(CHUNK, size - pos), pos);
+      if (bytesRead <= 0) break;
+      pos += bytesRead;
+      const data = work.subarray(0, kept + bytesRead);
+      // Where the next mention of each starts (searched forward only, so a read is scanned once).
+      const hits = { usage: -2, limits: -2 };
+      let start = 0;
+      let nl = data.indexOf(10, start);
+      while (nl !== -1) {
+        if (!take(data, start, nl, true, hits)) {
+          tally.offset = consumed;
+          return;
+        }
+        start = nl + 1;
+        nl = data.indexOf(10, start);
+      }
+      kept = data.length - start;
+      if (kept && start) data.copyWithin(0, start);
+    }
+    // A last line with no newline yet counts once it ends a record (as a line reader would give it).
+    if (kept) take(work, 0, kept, false, { usage: -2, limits: -2 });
+    tally.offset = consumed;
+  } finally {
+    await fh.close();
+  }
 }
 
 /** Transcripts touched in the last `ms`: main conversations and their subagents. */
@@ -299,8 +351,16 @@ export async function codexUsage(homes: UsageHomes, now = Date.now(), seen: Code
   return null;
 }
 
-/** Kimi Code's sign-in as the `kimi` CLI keeps it, and where its usage is. */
-export const kimiHome = () => join(homedir(), '.kimi');
+/** The home holding Kimi Code's active sign-in, including the legacy credential the new CLI accepts. */
+export const kimiHome = (home = homedir()) => {
+  if (process.env.KIMI_CODE_HOME) return process.env.KIMI_CODE_HOME;
+  const current = join(home, '.kimi-code');
+  const legacy = join(home, '.kimi');
+  const signedIn = (root: string) => existsSync(join(root, 'credentials', 'kimi-code.json'));
+  if (signedIn(current)) return current;
+  if (signedIn(legacy)) return legacy;
+  return existsSync(current) ? current : legacy;
+};
 const kimiUsageUrl = () => `${(process.env.KIMI_CODE_BASE_URL ?? 'https://api.kimi.com/coding/v1').replace(/\/$/, '')}/usages`;
 
 const toInt = (v: unknown): number | null => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Math.trunc(Number(v)));
@@ -341,6 +401,12 @@ function kimiMinutes(...sources: Array<Record<string, any>>): number | null {
  */
 export function parseKimiUsage(payload: Record<string, any>, now = Date.now()): KimiWindow[] {
   const row = (d: Record<string, any>, label: string, minutes: number | null): KimiWindow | null => {
+    const rawRatio = d.used_ratio ?? d.usedRatio;
+    const ratio = Number(rawRatio);
+    if (rawRatio != null && rawRatio !== '' && Number.isFinite(ratio)) {
+      const percent = Math.max(0, Math.min(100, ratio <= 1 ? ratio * 100 : ratio));
+      return { label: String(d.name ?? d.title ?? label), minutes, used: percent, limit: 100, percent, resetsAt: kimiReset(d, now) };
+    }
     const limit = toInt(d.limit);
     let used = toInt(d.used);
     const remaining = toInt(d.remaining);
@@ -350,6 +416,22 @@ export function parseKimiUsage(payload: Record<string, any>, now = Date.now()): 
     return { label: String(d.name ?? d.title ?? label), minutes, used: used ?? 0, limit: limit ?? 0, percent, resetsAt: kimiReset(d, now) };
   };
   const out: KimiWindow[] = [];
+  const managed = (key: string, label: string, minutes: number | null) => {
+    const usages = payload.usages;
+    const d = Array.isArray(usages)
+      ? usages.find((item) => item && typeof item === 'object' && String(item.limit_type ?? item.type ?? item.id ?? item.name ?? '').toLowerCase() === key)
+      : usages && typeof usages === 'object'
+        ? usages[key]
+        : null;
+    if (!d || typeof d !== 'object') return;
+    const r = row(d as Record<string, any>, label, minutes);
+    if (r) out.push({ ...r, label });
+  };
+  managed('limit_5h', '5h limit', 300);
+  // A null weekly duration keeps it as the weekly ring when monthly limits are present too.
+  managed('limit_7d', 'Weekly limit', null);
+  managed('limit_month_total', 'Monthly limit', 30 * 1440);
+  managed('limit_month_code', 'Monthly code limit', 30 * 1440);
   if (payload.usage && typeof payload.usage === 'object') {
     const summary = row(payload.usage, 'Weekly limit', null);
     if (summary) out.push(summary);

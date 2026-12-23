@@ -2,8 +2,8 @@ import type { MainWords } from '.';
 
 export const de: MainWords = {
   menu: {
-    settings: 'Einstellungen…', file: 'Datei', newConversation: 'Neue Unterhaltung', newProject: 'Neues Projekt…', openFolder: 'Ordner öffnen…', newTerminal: 'Neues Terminal', openProject: 'Projekt öffnen…', closeTab: 'Tab schließen',
-    view: 'Ansicht', agents: 'Agenten', arena: 'Arena', code: 'Code', split: 'Geteilt', terminal: 'Terminal', history: 'Verlauf', bots: 'Organisation', marketing: 'Marketing', board: 'Board', autopilot: 'Autopilot', sidebar: 'Seitenleiste ein-/ausblenden', agentPanel: 'Agentenbereich ein-/ausblenden',
+    settings: 'Einstellungen…', file: 'Datei', newConversation: 'Neue Unterhaltung', newProject: 'Neues Projekt…', openFolder: 'Ordner öffnen…', installCli: 'Befehl „alchemist“ im PATH installieren', newTerminal: 'Neues Terminal', openProject: 'Projekt öffnen…', closeTab: 'Tab schließen',
+    view: 'Ansicht', agents: 'Agenten', research: 'Recherche', code: 'Code', split: 'Geteilt', terminal: 'Terminal', history: 'Verlauf', bots: 'Organisation', marketing: 'Marketing', board: 'Board', media: 'Medien', autopilot: 'Autopilot', sidebar: 'Seitenleiste ein-/ausblenden', agentPanel: 'Agentenbereich ein-/ausblenden',
     palette: 'Befehlspalette…', search: 'Unterhaltungen durchsuchen', welcome: 'Willkommen…', website: 'Website von Alchemist Coder', issue: 'Problem melden', star: 'Auf GitHub einen Stern geben',
   },
   autopilot: {
@@ -67,6 +67,15 @@ export const de: MainWords = {
       reportText: 'Zyklusbericht.',
       end: 'Ende',
     },
+  },
+  cli: {
+    installed: (link: string) => `Der Befehl alchemist ist installiert: ${link}`,
+    use: 'Dateien und Ordner im Terminal öffnen: alchemist <Pfad>, alchemist datei.ts:12, oder alchemist . für den aktuellen Ordner.',
+    addToPath: (dir: string) => `${dir} ist noch nicht in deinem PATH. Füge diese Zeile zu ~/.zshrc (oder der Datei deiner Shell) hinzu und öffne ein neues Terminal:\nexport PATH="${dir}:$PATH"`,
+    taken: (link: string) => `${link} existiert bereits und gehört nicht zu Alchemist Coder: nichts wurde geändert.`,
+    failed: 'Der Befehl alchemist konnte nicht installiert werden.',
+    missing: (path: string) => `Nicht gefunden: ${path}`,
+    outside: (path: string) => `Alchemist öffnet weder deinen ganzen Benutzerordner noch Systemordner: ${path}`,
   },
   host: {
     telegramTest: '✓ Alchemist Coder: So erreichen dich die Hinweise deiner Automatisierungen.',

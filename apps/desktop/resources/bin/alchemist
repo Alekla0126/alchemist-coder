@@ -1,0 +1,76 @@
+#!/bin/sh
+# alchemist [file|folder[:line[:column]]]...  Opens them in Alchemist Coder (no argument: this folder).
+# Installed as a link to this copy inside the app, so it always opens the app it came with.
+set -e
+
+usage() {
+  echo "Usage: alchemist [file|folder[:line[:column]]]..."
+  echo "Opens files and folders in Alchemist Coder. A folder opens as a project; a file opens in its project's editor."
+}
+
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in
+    /*) self=$link ;;
+    *) self=$(dirname "$self")/$link ;;
+  esac
+done
+resources=$(cd "$(dirname "$self")/.." && pwd -P)
+
+[ $# -eq 0 ] && set -- .
+count=$#
+while [ "$count" -gt 0 ]; do
+  arg=$1
+  shift
+  count=$((count - 1))
+  case $arg in
+    -h | --help) usage; exit 0 ;;
+    -*) echo "alchemist: unknown option $arg" >&2; usage >&2; exit 2 ;;
+  esac
+  path=$arg
+  at=
+  # file:12 or file:12:5, unless that whole name is itself a file.
+  if [ ! -e "$path" ]; then
+    last=${path##*:}
+    rest=${path%:*}
+    case $last in
+      '' | *[!0-9]*) ;;
+      *)
+        if [ -e "$rest" ]; then
+          path=$rest at=:$last
+        else
+          line=${rest##*:}
+          case $line in
+            '' | *[!0-9]*) ;;
+            *) [ -e "${rest%:*}" ] && path=${rest%:*} at=:$line:$last ;;
+          esac
+        fi
+        ;;
+    esac
+  fi
+  if [ -d "$path" ]; then
+    full=$(cd "$path" && pwd -P)
+  elif [ -e "$path" ]; then
+    full=$(cd "$(dirname "$path")" && pwd -P)/$(basename "$path")
+  else
+    echo "alchemist: no such file or folder: $arg" >&2
+    exit 1
+  fi
+  set -- "$@" "--open=$full$at"
+done
+
+if [ -n "$ALCHEMIST_CLI_ECHO" ]; then
+  printf '%s\n' "$@"
+  exit 0
+fi
+
+case $(uname -s) in
+  Darwin)
+    # A new instance hands its arguments to the one already open (or becomes it), detached from this shell.
+    exec open -n "$(dirname "$(dirname "$resources")")" --args "$@"
+    ;;
+  *)
+    nohup "$(dirname "$resources")/alchemist-coder" "$@" >/dev/null 2>&1 &
+    ;;
+esac

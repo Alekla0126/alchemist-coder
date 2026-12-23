@@ -41,8 +41,12 @@ export function updateCommand(id: CliVersion['id'], path: string | null): string
     if (p.includes('/node_modules/@openai/codex')) return 'npm install -g @openai/codex@latest';
     return 'codex update';
   }
-  if (p.includes('/uv/tools/kimi-cli/')) return 'uv tool upgrade kimi-cli';
-  if (p.includes('/pipx/venvs/kimi-cli/')) return 'pipx upgrade kimi-cli';
+  if (id === 'kimi') {
+    if (p.includes('/uv/tools/kimi-cli/')) return 'uv tool upgrade kimi-cli';
+    if (p.includes('/pipx/venvs/kimi-cli/')) return 'pipx upgrade kimi-cli';
+    if (p.includes('/node_modules/@moonshot-ai/kimi-code')) return 'npm install -g @moonshot-ai/kimi-code@latest';
+    if (p.includes('/.kimi-code/')) return 'kimi upgrade';
+  }
   return null;
 }
 
@@ -97,7 +101,7 @@ export function noted(id: CliVersion['id'], homes: LatestHomes, now = Date.now()
 const REGISTRY: Record<CliVersion['id'], string> = {
   claude: 'https://registry.npmjs.org/@anthropic-ai/claude-code/latest',
   codex: 'https://registry.npmjs.org/@openai/codex/latest',
-  kimi: 'https://pypi.org/pypi/kimi-cli/json',
+  kimi: 'https://registry.npmjs.org/@moonshot-ai/kimi-code/latest',
 };
 
 async function published(id: CliVersion['id']): Promise<string | null> {

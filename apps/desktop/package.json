@@ -1,7 +1,7 @@
 {
   "name": "@alchemist-coder/desktop",
   "productName": "Alchemist Coder",
-  "version": "1.3.9",
+  "version": "1.4.0",
   "private": true,
   "description": "The lab for your coding agents",
   "license": "AGPL-3.0-only",
@@ -26,9 +26,9 @@
   },
   "devDependencies": {
     "@alchemist-coder/archive": "workspace:*",
-    "@alchemist-coder/arena": "workspace:*",
     "@alchemist-coder/core": "workspace:*",
     "@alchemist-coder/extensions": "workspace:*",
+    "@alchemist-coder/git": "workspace:*",
     "@alchemist-coder/harness": "workspace:*",
     "@alchemist-coder/indexer": "workspace:*",
     "@alchemist-coder/providers-local": "workspace:*",

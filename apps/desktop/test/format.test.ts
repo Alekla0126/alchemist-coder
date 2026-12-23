@@ -16,6 +16,24 @@ describe('modelLabel', () => {
     expect(modelLabel('gpt-5-codex-mini')).toBe('GPT-5 Codex Mini');
     expect(modelLabel('qwen2.5-coder:7b')).toBe('qwen2.5-coder:7b');
   });
+
+  it('names the December 2026 lineup of every provider', () => {
+    expect(modelLabel('claude-fable-5-2')).toBe('Fable 5.2');
+    expect(modelLabel('claude-opus-5-6[1m]')).toBe('Opus 5.6 1M');
+    expect(modelLabel('claude-haiku-5-5')).toBe('Haiku 5.5');
+    expect(modelLabel('claude-haiku-4-5-20251001')).toBe('Haiku 4.5');
+    expect(modelLabel('gpt-6.3-astra')).toBe('GPT-6.3 Astra');
+    expect(modelLabel('gpt-6-luna')).toBe('GPT-6 Luna');
+    expect(modelLabel('gemini-4-carbon')).toBe('Gemini 4 Carbon');
+    expect(modelLabel('gemini-3.5-flash-lite')).toBe('Gemini 3.5 Flash Lite');
+    expect(modelLabel('models/gemini-3.1-pro-preview')).toBe('Gemini 3.1 Pro Preview');
+    expect(modelLabel('gemini-helium')).toBe('Gemini Helium');
+    expect(modelLabel('grok-4.7')).toBe('Grok 4.7');
+    expect(modelLabel('kimi-k3.1-pro-highspeed')).toBe('Kimi K3.1 Pro Highspeed');
+    expect(modelLabel('kimi-code/k3.1-pro')).toBe('K3.1 Pro');
+    expect(modelLabel('kimi-code/kimi-for-coding')).toBe('Kimi for Coding');
+    expect(modelLabel('k3.2-flash')).toBe('K3.2 Flash');
+  });
 });
 
 describe('contextWindowFor', () => {
@@ -38,6 +56,19 @@ describe('matchModel', () => {
     expect(matchModel([{ id: 'claude-sonnet-4-5' }], 'claude-sonnet-4-5')).toBe('claude-sonnet-4-5');
     expect(matchModel(personal, 'gpt-5-codex')).toBeUndefined();
     expect(matchModel(personal, undefined)).toBeUndefined();
+  });
+
+  it('matches the current lineup, and Kimi Code ids with or without their prefix', async () => {
+    const { matchModel } = await import('../src/renderer/src/format');
+    const login = [{ id: 'default' }, { id: 'fable' }, { id: 'opus' }, { id: 'sonnet' }, { id: 'haiku' }];
+    expect(matchModel(login, 'claude-opus-5-6[1m]')).toBe('opus');
+    expect(matchModel(login, 'claude-haiku-5-5')).toBe('haiku');
+    const api = [{ id: 'claude-fable-5-2' }, { id: 'claude-opus-5-6' }, { id: 'claude-sonnet-5-6' }, { id: 'claude-haiku-5-5' }, { id: 'claude-opus-5-5' }];
+    expect(matchModel(api, 'opus')).toBe('claude-opus-5-6');
+    expect(matchModel(api, 'claude-opus-5-5')).toBe('claude-opus-5-5');
+    const kimi = [{ id: 'default' }, { id: 'kimi-code/k3.1-pro' }, { id: 'kimi-code/k3.1-pro-highspeed' }];
+    expect(matchModel(kimi, 'k3.1-pro-highspeed')).toBe('kimi-code/k3.1-pro-highspeed');
+    expect(matchModel(kimi, 'kimi-code/k3.1-pro')).toBe('kimi-code/k3.1-pro');
   });
 });
 
@@ -64,6 +95,11 @@ describe('model aliases', () => {
     const { modelLabel } = await import('../src/renderer/src/format');
     expect(modelLabel('haiku')).toBe('Haiku');
     expect(modelLabel('opus')).toBe('Opus');
+    expect(modelLabel('fable')).toBe('Fable');
+    expect(modelLabel('opus[1m]')).toBe('Opus 1M');
+    expect(modelLabel('opusplan')).toBe('Opus Plan');
+    expect(modelLabel('best')).toBe('Best');
+    expect(modelLabel('default')).toBe('default');
   });
 });
 

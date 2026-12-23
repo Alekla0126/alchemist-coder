@@ -6,35 +6,29 @@ const base = (): NeedsYouState => ({
   runByTarget: {},
   projects: [{ id: 1, cwd: '/p/shop' }],
   botTeams: [],
-  tasks: {},
   automations: [],
   settings: { mode: 'agents' },
   selection: null,
   composeProjectId: null,
   activeTeamId: null,
   activeBotId: null,
-  activeTaskId: null,
   activeAutomationId: null,
 });
 const run = (runId: string, target: string, status = 'waiting', cwd = '') => ({ runId, target, status, cwd });
 
 describe('where each thing that needs you is answered', () => {
-  it('a conversation, a new one, a bot, an Arena task, Marketing, a plan and an automation', () => {
+  it('a conversation, a new one, a bot, Marketing, a plan and an automation', () => {
     const s = base();
     s.runs = {
       a: run('a', 's:sess-1'),
       b: run('b', 'p:1'),
       c: run('c', 'bg:c'),
-      d: run('d', 'bg:d'),
       e: run('e', 'mk:piece-9'),
       f: run('f', 's:sess-2', 'running'),
     };
     s.botTeams = [{ id: 'team-1', plan: { status: 'pending' }, bots: [{ id: 'bot-1', runId: 'c' }] }];
-    s.tasks = { 'task-1': { id: 'task-1', planner: { runId: null }, contestants: [{ runId: 'x' }, { runId: 'd' }] } };
     s.automations = [{ automation: { id: 'auto-1' }, runs: [{ asks: [{}] }] }];
-    expect(waitingPlaces(s).map((p) => p.kind)).toEqual(['session', 'compose', 'bot', 'arena', 'marketing', 'plan', 'automation']);
-    const arena = waitingPlaces(s).find((p) => p.kind === 'arena');
-    expect(arena).toMatchObject({ taskId: 'task-1' });
+    expect(waitingPlaces(s).map((p) => p.kind)).toEqual(['session', 'compose', 'bot', 'marketing', 'plan', 'automation']);
   });
 
   it('a new conversation, once it has become the conversation, is answered there', () => {
@@ -88,12 +82,12 @@ describe('the button goes to the next one you are not on', () => {
     expect(seen).toEqual(['sess-1', 'sess-2', 'sess-3', 'sess-1']);
   });
 
-  it('to the Arena from another mode, and nowhere when nothing waits', () => {
+  it('to the Organization from another mode, and nowhere when nothing waits', () => {
     const s = base();
     s.runs = { d: run('d', 'bg:d') };
-    s.tasks = { t: { id: 't', planner: { runId: 'd' }, contestants: [] } };
+    s.botTeams = [{ id: 'team-1', bots: [{ id: 'bot-1', runId: 'd' }] }];
     s.settings = { mode: 'code' };
-    expect(nextPlace(s)).toMatchObject({ kind: 'arena', taskId: 't' });
+    expect(nextPlace(s)).toMatchObject({ kind: 'bot', teamId: 'team-1', botId: 'bot-1' });
     expect(nextPlace(base())).toBeNull();
   });
 });

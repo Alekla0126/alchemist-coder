@@ -1,11 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
-import { commitAll, createWorktree, git, headCommit, listChanges, repoRoot } from '@alchemist-coder/arena';
+import { dirname, isAbsolute, join, normalize, relative } from 'node:path';
+import { commitAll, createWorktree, git, headCommit, listChanges, repoRoot } from '@alchemist-coder/git';
 import type { Autopilot, SessionMcpServer } from '@alchemist-coder/core';
-import { ABOUT_MAX, type AgentChoice, type BotConfig, type RosterChange, type StarterAgent, type BotMember, type BotStatus, type BotTeam, type OrgGroup, type OrgLesson, type OrgSettings, type PermissionMode, type PlannedBot, type RunnerEventMessage, type StartTeamRequest, type TeamEventKind, type TeamOrigin, type TeamPlan } from '../shared/api';
+import { ABOUT_MAX, type MediaJob, type AgentChoice, type BotConfig, type RosterChange, type StarterAgent, type BotMember, type BotStatus, type BotTeam, type OrgGroup, type OrgLesson, type OrgSettings, type PermissionMode, type PlannedBot, type RunnerEventMessage, type StartTeamRequest, type TeamEventKind, type TeamOrigin, type TeamPlan } from '../shared/api';
 import type { RunnerManager } from './runner';
+import { CHANNELS, loadMarketing, saveMarketing } from './marketing';
 
 /** Coordinator (0), the bots it creates (1), and theirs (2). */
 export const MAX_DEPTH = 2;
@@ -159,6 +160,58 @@ const TOOLS: Record<string, ToolDef> = {
 
 /** The tools only the coordinator gets: the plan and the end of the assignment. */
 const COORDINATOR_TOOLS = new Set(['propose_plan', 'wait_for_plan', 'finish_team']);
+
+/** The company's content library (Marketing › Campaigns), for whoever makes or publishes its pieces. */
+const CAMPAIGN_TOOLS: ToolDef[] = [
+  {
+    name: 'campaign_list',
+    description: "The project's marketing campaigns: id, name, goal, channels, dates and how many pieces each has by status. Use it to file what you make under the right campaign.",
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'campaign_add_piece',
+    description:
+      "Files a piece you made for a campaign in the company's content library, where the user reviews it: a copy for one channel (title and text exactly as it would be posted) with the images or videos that go with it — files you saved under the project's marketing/ folder (e.g. marketing/media/…). It starts as a draft for the user to approve; you never publish it from here. Returns its id.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        campaign: { type: 'string', description: 'Campaign id (campaign_list)' },
+        channel: { type: 'string', enum: CHANNELS },
+        title: { type: 'string', description: 'A short name for the piece' },
+        body: { type: 'string', description: 'The copy as it will be posted; for a thread, posts separated by a line with ---' },
+        media: { type: 'array', items: { type: 'string' }, description: 'Files under marketing/ that go with it' },
+        date: { type: 'string', description: 'Suggested date, YYYY-MM-DD' },
+      },
+      required: ['campaign', 'channel', 'title', 'body'],
+    },
+  },
+  {
+    name: 'media_generate',
+    description:
+      "Starts an image for a campaign on this computer (Qwen-Image, free; one at a time, a few minutes each): from a prompt, or an edit of an image under marketing/. It lands in marketing/media/; get its path with media_result. Videos and cloud images cost money, so the owner makes them in Media: for a video piece, file its script with campaign_add_piece and say what footage it needs.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        prompt: { type: 'string', description: 'What the image shows, its style and any text on it' },
+        size: { type: 'string', enum: ['square', 'small', 'portrait', 'landscape'], description: 'square 1024, small 768 (fastest), portrait 768×1344, landscape 1344×768' },
+        image: { type: 'string', description: 'To edit an image instead: its path under marketing/' },
+      },
+      required: ['prompt'],
+    },
+  },
+  {
+    name: 'media_result',
+    description: 'Waits a few minutes for an image started with media_generate and returns its path under marketing/media/, or why it failed; if it is still being made, call it again.',
+    inputSchema: { type: 'object', properties: { job: { type: 'string' } }, required: ['job'] },
+  },
+  {
+    name: 'campaign_piece_published',
+    description: "Only after you were asked to publish a piece: marks it published with the post's address, or records why it couldn't go out (error).",
+    inputSchema: { type: 'object', properties: { piece: { type: 'string' }, url: { type: 'string' }, error: { type: 'string' } }, required: ['piece'] },
+  },
+];
+for (const tool of CAMPAIGN_TOOLS) TOOLS[tool.name] = tool;
+const CAMPAIGN_TOOL_NAMES = new Set(CAMPAIGN_TOOLS.map((t) => t.name));
 
 /** What the coordinator is told about your answer to its plan. */
 function planAnswer(plan: TeamPlan, byAutopilot = false): string {
@@ -385,6 +438,30 @@ function soloPrompt(config: BotConfig, task: string, orgName: string, orgInstruc
  * an ordinary agent run. Runs don't survive a restart; teams and configurations do.
  */
 /** A picture you chose (a small image, already resized by the app) or one of the app's own; anything else is dropped. */
+const choiceOf = (v: unknown): AgentChoice | null => {
+  const a = (v ?? {}) as Partial<AgentChoice>;
+  const harnessId = str(a.harnessId, 60);
+  const providerId = str(a.providerId, 120);
+  const model = str(a.model, 120);
+  return harnessId && providerId && model ? { harnessId, providerId, model } : null;
+};
+
+/** What an agent ran on with other CLIs: at most one per CLI, each a whole choice. */
+function enginesOf(v: unknown): Record<string, AgentChoice> | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const entries = Object.entries(v as Record<string, unknown>)
+    .slice(0, 20)
+    .flatMap(([harness, choice]) => {
+      const c = choiceOf(choice);
+      return c && c.harnessId === harness ? [[harness, c] as const] : [];
+    });
+  return entries.length ? Object.fromEntries(entries) : undefined;
+}
+
+/** The model tier an agent's work calls for, read from its model; one on another CLI's model: the coordinator decides (opus), the rest do (sonnet). */
+const tierOf = (c: BotConfig): 'opus' | 'sonnet' | 'haiku' =>
+  /opus|fable/i.test(c.agent.model) ? 'opus' : /haiku/i.test(c.agent.model) ? 'haiku' : /sonnet/i.test(c.agent.model) ? 'sonnet' : c.kind === 'coordinator' ? 'opus' : 'sonnet';
+
 export function avatarOf(v: unknown): string | null {
   if (typeof v !== 'string') return null;
   if (/^emoji:\S{1,16}$/u.test(v)) return v;
@@ -490,6 +567,32 @@ export class BotManager {
   private readonly webRuns = new Map<string, SessionMcpServer>();
 
   /** Gives the organization's bots the built-in browser: each bot works in tabs of its own. */
+  /** The app's Media: departments make images with its free local engine (cloud media costs money and is the owner's call). */
+  setMedia(media: { start(input: unknown): Promise<MediaJob>; result(id: string): Promise<MediaJob> }): void {
+    this.media = media;
+  }
+  private media: { start(input: unknown): Promise<MediaJob>; result(id: string): Promise<MediaJob> } | null = null;
+
+  private async mediaTool(root: string, name: string, args: Record<string, unknown>): Promise<string> {
+    if (!this.media) throw new Error('Media is not available in this app.');
+    const rel = (path: string | undefined) => (path ? relative(root, path).replace(/\\/g, '/') : '');
+    if (name === 'media_generate') {
+      const prompt = str(args.prompt, 4000);
+      if (!prompt) throw new Error('Describe the image.');
+      const size = ['square', 'small', 'portrait', 'landscape'].includes(String(args.size)) ? String(args.size) : 'small';
+      const image = typeof args.image === 'string' && args.image ? this.marketingFile(root, args.image) : null;
+      if (args.image && !image) throw new Error('The image to edit must be a file under marketing/.');
+      const job = await this.media.start({ cwd: root, kind: image ? 'edit' : 'image', engine: 'local', prompt, size, ...(image ? { image: join(root, image) } : {}) });
+      if (job.state === 'failed') throw new Error(job.error?.startsWith('low-memory') ? 'This computer is short of memory right now: file the piece without the image and say which image it needs.' : (job.error ?? 'It could not start.'));
+      return `Started image ${job.id}; it takes a few minutes. Call media_result with job "${job.id}".`;
+    }
+    const id = str(args.job, 80);
+    const waited = await Promise.race([this.media.result(id), new Promise<null>((r) => setTimeout(() => r(null), 4 * 60_000))]);
+    if (!waited) return 'Still being made: call media_result again.';
+    if (waited.state === 'done') return `Done: ${rel(waited.output)}`;
+    return `It didn't finish (${waited.state}${waited.error ? `: ${waited.error}` : ''}). File the piece without it and say which image it needs.`;
+  }
+
   setBrowser(browser: BotBrowser): void {
     this.browser = browser;
   }
@@ -662,6 +765,29 @@ export class BotManager {
     return this.configs.find((c) => c.kind === 'coordinator');
   }
 
+  /**
+   * Moves every agent to one agent CLI. Each keeps its choice on the CLI it leaves, so switching back
+   * gives it its own model again; one new to this CLI gets the model of its tier.
+   */
+  setOrgEngine(input: unknown): BotConfig[] {
+    const e = (input ?? {}) as { harnessId?: unknown; providerId?: unknown; models?: unknown };
+    const harnessId = str(e.harnessId, 60);
+    const providerId = str(e.providerId, 120);
+    const models = (e.models && typeof e.models === 'object' ? e.models : {}) as Record<string, unknown>;
+    const modelFor = (c: BotConfig) => str(models[tierOf(c)], 120) || str(models.default, 120);
+    if (!harnessId || !providerId || !str(models.default, 120)) throw new Error('Choose an agent and a model');
+    for (const c of this.configs) {
+      if (c.agent.harnessId === harnessId && c.agent.providerId === providerId) continue;
+      const back = c.engines?.[harnessId];
+      const next = back?.providerId === providerId ? back : { harnessId, providerId, model: modelFor(c) };
+      const { [harnessId]: _taken, ...rest } = c.engines ?? {};
+      c.engines = { ...rest, [c.agent.harnessId]: c.agent };
+      c.agent = next;
+    }
+    this.write(this.files.configs, this.configs);
+    return this.listConfigs();
+  }
+
   /** The first time: a coordinator with the given agent, and the starter agents. */
   ensureOrg(agentInput: unknown, starters: Record<string, StarterAgent>): BotConfig[] {
     const agent = agentInput as AgentChoice | undefined;
@@ -702,6 +828,9 @@ export class BotManager {
       proposed: c.proposed === true,
       avatar: avatarOf(c.avatar),
     };
+    // Saved from a form that never shows them: the agent keeps what it had on the other CLIs.
+    const engines = 'engines' in c ? enginesOf(c.engines) : this.configs.find((x) => x.id === config.id)?.engines;
+    if (engines) config.engines = engines;
     // A team is one level deep, like the teams themselves: a top-level agent leads, its team reports to it.
     const lead = typeof c.leadId === 'string' ? this.configs.find((x) => x.id === c.leadId) : undefined;
     if (lead && config.kind !== 'coordinator') {
@@ -1056,6 +1185,67 @@ export class BotManager {
     this.saveSoon();
     this.emit(structuredClone(team));
     for (const fn of this.watchers) fn(structuredClone(team));
+  }
+
+  private readonly marketingWatchers = new Set<(root: string) => void>();
+
+  /** A campaign tool changed a project's marketing/marketing.json (the window reloads it). */
+  onMarketing(fn: (root: string) => void): () => void {
+    this.marketingWatchers.add(fn);
+    return () => this.marketingWatchers.delete(fn);
+  }
+
+  /** A file the agent names, as a path of the project's marketing/ folder, if it's there. */
+  private marketingFile(root: string, path: string): string | null {
+    const rel = normalize(isAbsolute(path) ? relative(root, path) : path).replace(/\\/g, '/');
+    if (!/^marketing\//.test(rel) || rel.split('/').includes('..')) return null;
+    return statSync(join(root, rel), { throwIfNoEntry: false })?.isFile() ? rel : null;
+  }
+
+  private campaignTool(root: string, me: BotMember, name: string, args: Record<string, unknown>): string {
+    const data = loadMarketing(root);
+    const save = () => {
+      saveMarketing(root, data);
+      for (const fn of this.marketingWatchers) fn(root);
+    };
+    if (name === 'campaign_list') {
+      if (!data.campaigns.length) return 'No campaigns in this project yet: the user creates them in Marketing › Campaigns.';
+      return data.campaigns
+        .map((c) => {
+          const mine = data.pieces.filter((p) => p.campaign === c.id);
+          const counts = ['idea', 'draft', 'approved', 'scheduled', 'published'].map((st) => `${st} ${mine.filter((p) => p.status === st).length}`).join(', ');
+          return `- ${c.name} (id ${c.id}) · ${c.channels.join(', ') || 'any channel'} · ${c.start ?? '…'} → ${c.end ?? '…'}${c.autoPublish ? ' · publishes on its own' : ''}\n  Goal: ${c.goal.slice(0, 800) || '(none written)'}\n  Pieces: ${counts}`;
+        })
+        .join('\n');
+    }
+    if (name === 'campaign_add_piece') {
+      const campaign = data.campaigns.find((c) => c.id === str(args.campaign, 64));
+      if (!campaign) throw new Error('No such campaign: call campaign_list for its id.');
+      const channel = CHANNELS.find((c) => c === args.channel);
+      if (!channel) throw new Error(`channel is one of: ${CHANNELS.join(', ')}`);
+      const title = str(args.title, 300);
+      const body = str(args.body, 60_000);
+      if (!title || !body) throw new Error('A piece needs a title and its text.');
+      const asked = Array.isArray(args.media) ? args.media.filter((m): m is string => typeof m === 'string').slice(0, 20) : [];
+      const media = asked.map((m) => this.marketingFile(root, m));
+      const missing = asked.filter((_, i) => !media[i]);
+      if (missing.length) throw new Error(`Not files under the project's marketing/ folder: ${missing.join(', ')}. Save them there first.`);
+      const date = typeof args.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(args.date) ? args.date : null;
+      const now = Date.now();
+      const id = `mk-${now.toString(36)}-${randomBytes(3).toString('hex')}`;
+      data.pieces.push({ id, channel, title, brief: '', body, status: 'draft', date, language: '', createdAt: now, updatedAt: now, source: null, campaign: campaign.id, media: media as string[], by: me.name });
+      save();
+      return `Filed "${title}" (id ${id}) in ${campaign.name} as a draft for the user to review.`;
+    }
+    const piece = data.pieces.find((p) => p.id === str(args.piece, 64));
+    if (!piece) throw new Error('No such piece.');
+    const url = str(args.url, 1000);
+    const error = str(args.error, 500);
+    if (url && /^https?:\/\//.test(url)) Object.assign(piece, { status: 'published', publishedUrl: url, publishing: null, publishError: null, updatedAt: Date.now() });
+    else if (error) Object.assign(piece, { status: 'approved', publishing: null, publishError: error, updatedAt: Date.now() });
+    else throw new Error("Give the post's address (url) or why it couldn't go out (error).");
+    save();
+    return piece.status === 'published' ? 'Marked published.' : 'Recorded: it goes back to approved for the user.';
   }
 
   /** Follows every change to every assignment; returns the way to stop. */
@@ -1420,8 +1610,20 @@ export class BotManager {
 
   /** The coordinator gets every tool; its bots, all but the plan and finish_team. The checks still happen per call. */
   private toolsFor(caller: Caller): ToolDef[] {
-    const depth = this.teams.find((t) => t.id === caller.teamId)?.bots.find((b) => b.id === caller.botId)?.depth ?? 0;
-    return Object.values(TOOLS).filter((tool) => depth === 0 || !COORDINATOR_TOOLS.has(tool.name));
+    const team = this.teams.find((t) => t.id === caller.teamId);
+    const depth = team?.bots.find((b) => b.id === caller.botId)?.depth ?? 0;
+    // Every tool is in every turn's prompt: the campaign tools only where the project has campaigns.
+    const campaigns = !!team && this.hasCampaigns(team.cwd);
+    return Object.values(TOOLS).filter((tool) => (depth === 0 || !COORDINATOR_TOOLS.has(tool.name)) && (campaigns || !CAMPAIGN_TOOL_NAMES.has(tool.name)));
+  }
+
+  private hasCampaigns(cwd: string): boolean {
+    try {
+      const root = this.resolveProject(cwd);
+      return existsSync(join(root, 'marketing', 'marketing.json')) && loadMarketing(root).campaigns.length > 0;
+    } catch {
+      return false;
+    }
   }
 
   /** Runs one tool for `caller`. Bots only see and control the bots they created (the coordinator: all). */
@@ -1620,6 +1822,13 @@ export class BotManager {
         this.stop(team.id, target.id);
         return `Stopped ${target.name}.`;
       }
+      case 'campaign_list':
+      case 'campaign_add_piece':
+      case 'campaign_piece_published':
+        return this.campaignTool(this.resolveProject(team.cwd), me, name, args);
+      case 'media_generate':
+      case 'media_result':
+        return this.mediaTool(this.resolveProject(team.cwd), name, args);
       default:
         throw new Error(`Unknown tool ${name}`);
     }

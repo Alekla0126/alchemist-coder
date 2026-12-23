@@ -1,8 +1,9 @@
 import type { AgentNode, IndexProgress, ModelSpec, PermissionMode, ProjectSummary, QuestionAnswer, RunnerEvent, SearchHit, SessionSummary, SlashCommand, PromptImage, TranscriptPage } from '@alchemist-coder/core';
+import type { ExternalBrowserId } from './external-browsers';
 
 export type { PermissionMode };
 
-export type Mode = 'agents' | 'arena' | 'bots' | 'code' | 'split' | 'terminal' | 'history' | 'marketing' | 'board';
+export type Mode = 'agents' | 'research' | 'bots' | 'code' | 'split' | 'terminal' | 'history' | 'marketing' | 'board' | 'media';
 
 /** Marketing mode: where a piece goes. */
 export type MarketingChannel = 'x' | 'thread' | 'instagram' | 'linkedin' | 'tiktok' | 'email' | 'landing' | 'blog' | 'appstore' | 'play' | 'seo';
@@ -37,12 +38,44 @@ export interface MarketingPiece {
   updatedAt: number;
   /** The team's draft file it came from (marketing/drafts/…). */
   source?: string | null;
+  /** The campaign it belongs to (a campaign id). */
+  campaign?: string | null;
+  /** Images and videos that go with it: paths inside the project (marketing/media/…). */
+  media?: string[];
+  /** The time on its date it goes out (HH:MM, this computer's time); none: 09:00. */
+  time?: string | null;
+  /** Where it went out. */
+  publishedUrl?: string | null;
+  /** Handed to an organization agent to publish: the assignment and when. */
+  publishing?: { teamId: string; at: number } | null;
+  /** Why the last automatic publication didn't go out. */
+  publishError?: string | null;
+  /** Who made it, when an organization agent did (its name). */
+  by?: string | null;
+}
+
+/** What the company is pushing, where and when: the pieces and media that belong to it are grouped under it. */
+export interface MarketingCampaign {
+  id: string;
+  name: string;
+  /** What it's for and its message, for whoever makes its pieces. */
+  goal: string;
+  channels: MarketingChannel[];
+  start: string | null;
+  end: string | null;
+  /** Scheduled pieces go out on their own at their date and time, handed to `publisher`. */
+  autoPublish: boolean;
+  /** The organization agent that publishes them (a configuration id); none: the coordinator. */
+  publisher: string | null;
+  createdAt: number;
+  updatedAt: number;
 }
 
 export interface MarketingData {
   version: 1;
   brand: MarketingBrand;
   pieces: MarketingPiece[];
+  campaigns: MarketingCampaign[];
 }
 
 /** A draft the marketing team wrote in marketing/drafts/. */
@@ -170,6 +203,86 @@ export interface ProActivation {
   beta?: boolean;
 }
 
+/** A file or folder the `alchemist` command (or Finder) asked to open, placed in its project; or why it can't open. */
+export type OpenTarget = { projectId: number; cwd: string; file: string | null; line?: number; column?: number } | { error: string };
+
+/** Image sizes for local generation (multiples of 16, as the models want). */
+export const MEDIA_SIZES = { square: [1024, 1024], small: [768, 768], portrait: [768, 1344], landscape: [1344, 768] } as const;
+export type MediaSize = keyof typeof MEDIA_SIZES;
+
+/** On this computer (mflux) or in Alibaba Cloud Model Studio, billed to the user's Alibaba account. */
+export type MediaEngine = 'local' | 'cloud';
+export type MediaKind = 'image' | 'edit' | 'video';
+
+/** Something to make: an image from a prompt, an edit of a project image, or (in the cloud only) a video. */
+export interface MediaRequest {
+  cwd: string;
+  kind: MediaKind;
+  /** Default local; a video always goes to the cloud. */
+  engine?: MediaEngine;
+  prompt: string;
+  size: MediaSize;
+  /** The image to edit, or the video's first frame (inside the project). */
+  image?: string;
+  seed?: number;
+  video?: import('./media-cloud').MediaVideoOptions;
+}
+
+export interface MediaJob {
+  id: string;
+  cwd: string;
+  /** Absent on jobs from before the cloud: local. */
+  engine?: MediaEngine;
+  kind: MediaKind;
+  prompt: string;
+  size: MediaSize;
+  /** checking: free memory first (local) or sending it (cloud); downloading: the model's first run fetches it; queued: waiting its turn in Model Studio. */
+  state: 'checking' | 'downloading' | 'queued' | 'running' | 'done' | 'failed' | 'stopped';
+  step?: number;
+  steps?: number;
+  output?: string;
+  /** `low-memory:<percent free>` when it didn't start (or was stopped) to keep the Mac responsive; `cloud-key`, `cloud-free-tier`, `cloud-timeout` from Model Studio. */
+  error?: string;
+  /** Cloud: the model, the price estimated before starting (USD) and Model Studio's task (videos). */
+  model?: string;
+  costUsd?: number;
+  taskId?: string;
+  video?: import('./media-cloud').MediaVideoOptions;
+  startedAt: number;
+  finishedAt?: number;
+}
+
+/** A generated image or video in the project's marketing/media folder. */
+export interface MediaItem {
+  path: string;
+  name: string;
+  kind: 'image' | 'video';
+  bytes: number;
+  modifiedAt: number;
+  prompt: string | null;
+  /** From the sidecar of what Media made in the cloud. */
+  model?: string;
+  costUsd?: number;
+}
+
+export interface MediaStatus {
+  /** mflux, which runs Qwen-Image on Apple silicon; null until it's installed. */
+  engine: { id: 'mflux'; path: string; edit: boolean } | null;
+  /** The command that installs it here, when it's missing. */
+  install: string | null;
+  totalGb: number;
+  freePercent: number;
+  /** Nothing starts below this much free memory. */
+  minFree: number;
+  /** Enough memory for Wan 2.2's video models (32 GB or more). */
+  video: boolean;
+  /** The latest job of either engine (one local and one cloud job can run together). */
+  job: MediaJob | null;
+  jobs: Record<MediaEngine, MediaJob | null>;
+  /** A Model Studio key is saved (in the system keychain); `host` is the workspace's API host, null for the DashScope domain. */
+  cloud: { configured: boolean; host: string | null };
+}
+
 export interface AppInfo {
   version: string;
   edition: 'community' | 'pro';
@@ -271,8 +384,6 @@ export interface AppInfo {
     botsView: 'team' | 'config' | 'member' | 'agent' | 'chart' | 'live' | 'map' | 'office' | null;
     /** Starts a real bot team (coordinator agent from `agent`) and captures once it settles. */
     team: { goal: string; harnessId: string; providerId: string; model: string; cwd: string; approvePlan: boolean; org: boolean } | null;
-    /** Runs a real Arena task and captures it at plan review or once the agents finish. */
-    arena: { prompt: string; planner: AgentChoice | null; agents: AgentChoice[]; tests: string | null; stopAt: 'review' | 'compare' } | null;
   } | null;
 }
 
@@ -356,6 +467,7 @@ export interface PickedFile {
 /** The built-in browser (main/browser.ts), as its pane shows it. */
 export interface BrowserState {
   url: string;
+  canOpenExternal: boolean;
   title: string;
   loading: boolean;
   canGoBack: boolean;
@@ -413,8 +525,6 @@ export interface RunnerEventMessage {
   event: RunnerEvent;
 }
 
-export type TaskPhase = 'draft' | 'planning' | 'review' | 'running' | 'compare' | 'merged' | 'discarded';
-
 /** One agent + provider + model, as picked in the composer. */
 /** A saved bot: who it is and how it runs. Any configuration can coordinate a team or be created by one. */
 /** The longest an agent's description can be: it has to fit on its card. */
@@ -443,6 +553,15 @@ export interface BotConfig {
   leadId?: string | null;
   /** Its picture: an image you chose (a small data URL) or one of the app's (`emoji:🧪`); none shows its initials. */
   avatar?: string | null;
+  /** What it ran on with each other agent CLI (by harness id), to go back to when the organization switches CLI. */
+  engines?: Record<string, AgentChoice>;
+}
+
+/** An agent CLI for the whole organization, its provider, and the model for each tier (`default` when the provider has no such family). */
+export interface OrgEngineChoice {
+  harnessId: string;
+  providerId: string;
+  models: Partial<Record<ModelTier | 'default', string>>;
 }
 
 /**
@@ -866,76 +985,6 @@ export interface ReviewFileContent {
   binary: boolean;
 }
 
-export interface TaskFileChange {
-  path: string;
-  status: 'added' | 'modified' | 'deleted' | 'renamed';
-  added: number;
-  removed: number;
-  binary: boolean;
-  /** Git hooks, direnv, CI or editor tasks: tools run these on their own, so they deserve a close look. */
-  autoRun?: boolean;
-}
-
-export interface TaskTestResult {
-  ok: boolean;
-  code: number | null;
-  output: string;
-  durationMs: number;
-}
-
-export interface TaskContestant extends AgentChoice {
-  /** Also the worktree folder name, e.g. "1-claude-code". */
-  id: string;
-  worktree: { path: string; branch: string } | null;
-  runId: string | null;
-  sessionId: string | null;
-  state: 'starting' | 'running' | 'waiting' | 'finished' | 'failed' | 'stopped';
-  startedAt: number | null;
-  endedAt: number | null;
-  costUsd: number | null;
-  changes: TaskFileChange[] | null;
-  tests: TaskTestResult | 'running' | null;
-  summary: string | null;
-  error: string | null;
-}
-
-/** A task solved by one or several agents (the Arena), optionally from an approved plan. */
-export interface ArenaTask {
-  id: string;
-  projectCwd: string;
-  /** Git top-level folder; null when the project is not a repository (one agent only). */
-  root: string | null;
-  base: string | null;
-  baseBranch: string | null;
-  /** Uncommitted files at start: they are not in the agents' worktrees. */
-  dirtyAtStart: string[];
-  title: string;
-  prompt: string;
-  phase: TaskPhase;
-  planner: (AgentChoice & { runId: string | null }) | null;
-  plan: string;
-  testCommand: string | null;
-  /** Stop every agent once their reported cost reaches this many USD; null = no cap. */
-  budgetUsd: number | null;
-  permissionMode: PermissionMode;
-  contestants: TaskContestant[];
-  winner: string | null;
-  mergeCommit: string | null;
-  error: string | null;
-  createdAt: number;
-  updatedAt: number;
-}
-
-export interface TaskEdit {
-  plan?: string;
-  prompt?: string;
-  testCommand?: string | null;
-  budgetUsd?: number | null;
-  permissionMode?: PermissionMode;
-  /** Moves a draft (or a finished planning step) to plan review. */
-  review?: boolean;
-}
-
 export type HubAgent = 'claude-code' | 'codex' | 'gemini' | 'grok';
 export type HubVia = 'own' | 'compat';
 export interface HubSource {
@@ -1055,7 +1104,10 @@ export interface AlchemistApi {
   /** The project's marketing (brand and pieces), from its marketing/ folder. */
   marketingLoad(cwd: string): Promise<MarketingData>;
   /** Saves the marketing and rewrites marketing/BRAND.md. */
-  marketingSave(cwd: string, data: MarketingData): Promise<MarketingData>;
+  /** Saves the window's copy merged with what agents wrote meanwhile; `removed` is what the window deleted since its last save. */
+  marketingSave(cwd: string, data: MarketingData, removed?: { pieces: string[]; campaigns: string[] }): Promise<MarketingData>;
+  /** A project's marketing changed outside the window (an agent filed a piece, the publisher handed one off). */
+  onMarketingChanged(listener: (cwd: string) => void): () => void;
   /** Drafts the marketing team left in marketing/drafts/. */
   marketingDrafts(cwd: string): Promise<MarketingDraft[]>;
   /** The board: tasks and where you put conversations. */
@@ -1171,6 +1223,18 @@ export interface AlchemistApi {
   onProAccountResult(listener: (result: ProActivation) => void): () => void;
   /** Quits and opens the app again. */
   relaunch(): Promise<void>;
+  /** What `alchemist <path>` or Finder asked to open before the window could take it; then they're pushed to onOpenPaths. */
+  takeOpenPaths(): Promise<OpenTarget[]>;
+  onOpenPaths(listener: (targets: OpenTarget[]) => void): () => void;
+  mediaStatus(): Promise<MediaStatus>;
+  /** Starts a generation (one local and one cloud at a time); its progress comes through onMediaChanged. */
+  mediaStart(request: MediaRequest): Promise<MediaJob>;
+  /** Stops a job (its id or engine; all when omitted). A cloud job only stops being waited for: Model Studio can't cancel it. */
+  mediaStop(target?: string): Promise<MediaJob | null>;
+  /** Saves the Model Studio API key and optional workspace host in the system keychain (null forgets both). */
+  mediaCloud(config: { key?: string; host?: string | null } | null): Promise<MediaStatus['cloud']>;
+  mediaList(cwd: string): Promise<MediaItem[]>;
+  onMediaChanged(listener: (job: MediaJob) => void): () => void;
   /** Subscription plans and recent usage (Claude, Codex) from local data; `refresh` skips the one-minute cache. */
   planUsage(refresh?: boolean): Promise<PlanUsage>;
   /** Looks at the CLIs' versions again (after updating one); the result is pushed with the usage. */
@@ -1183,6 +1247,7 @@ export interface AlchemistApi {
   /** Where the page goes (null: the pane is closed or covered). */
   browserBounds(bounds: BrowserBounds | null): void;
   browserOpen(url: string): Promise<void>;
+  browserOpenExternal(target: 'page' | 'chatgpt', browser: ExternalBrowserId): Promise<void>;
   browserBack(): Promise<void>;
   browserForward(): Promise<void>;
   browserReload(): Promise<void>;
@@ -1212,17 +1277,6 @@ export interface AlchemistApi {
   /** Undoes a change on disk: the whole file, or writes `content` (`basedOn` = the file text it was computed from). */
   reviewUndo(reviewId: string, path: string, content?: string, basedOn?: string): Promise<AgentReview | null>;
   reviewDismiss(reviewId: string): Promise<void>;
-  tasks(projectCwd: string): Promise<ArenaTask[]>;
-  createTask(projectCwd: string, prompt: string): Promise<ArenaTask>;
-  planTask(taskId: string, planner: AgentChoice): Promise<ArenaTask>;
-  editTask(taskId: string, edit: TaskEdit): Promise<ArenaTask>;
-  startTask(taskId: string, contestants: AgentChoice[]): Promise<ArenaTask>;
-  stopTask(taskId: string): Promise<ArenaTask>;
-  taskDiff(taskId: string, contestantId: string, path: string): Promise<{ oldText: string | null; newText: string | null }>;
-  mergeTask(taskId: string, contestantId: string, squash: boolean): Promise<ArenaTask>;
-  discardTask(taskId: string): Promise<ArenaTask>;
-  removeTask(taskId: string): Promise<void>;
-  onTaskChanged(listener: (task: ArenaTask) => void): () => void;
   listDir(dir: string): Promise<DirEntry[]>;
   readFile(path: string): Promise<FileContent>;
   writeFile(path: string, text: string): Promise<void>;
@@ -1252,6 +1306,8 @@ export interface AlchemistApi {
   ensureOrg(agent: AgentChoice, starters: Record<string, StarterAgent>): Promise<BotConfig[]>;
   /** Brings the organization to a staff template: adds who's missing, sets teams, models and permissions, drops copies. `apply: false` only says what it would do. */
   renewStaff(agent: AgentChoice, starters: Record<string, StarterAgent>, instructions: string, apply: boolean): Promise<RosterChange>;
+  /** Moves every agent of the organization to one agent CLI (Claude Code, Kimi Code…); each keeps what it had on the others to go back to. */
+  setOrgEngine(engine: OrgEngineChoice): Promise<BotConfig[]>;
   botTeams(): Promise<BotTeam[]>;
   startTeam(request: StartTeamRequest): Promise<BotTeam>;
   /** Gives the chosen organization agent a task using its own saved runtime and permissions. */
@@ -1327,6 +1383,7 @@ export const Channels = {
   marketingLoad: 'marketing:load',
   marketingSave: 'marketing:save',
   marketingDrafts: 'marketing:drafts',
+  marketingChanged: 'marketing:changed',
   boardLoad: 'board:load',
   boardSave: 'board:save',
   boardChanged: 'board:changed',
@@ -1395,6 +1452,7 @@ export const Channels = {
   browserChanged: 'browser:changed',
   browserBounds: 'browser:bounds',
   browserOpen: 'browser:open',
+  browserOpenExternal: 'browser:open-external',
   browserBack: 'browser:back',
   browserForward: 'browser:forward',
   browserReload: 'browser:reload',
@@ -1415,22 +1473,19 @@ export const Channels = {
   proAccountStart: 'pro:account-start',
   proAccountResult: 'pro:account-result',
   relaunch: 'app:relaunch',
+  takeOpenPaths: 'app:take-open-paths',
+  openPaths: 'app:open-paths',
+  mediaStatus: 'media:status',
+  mediaStart: 'media:start',
+  mediaStop: 'media:stop',
+  mediaList: 'media:list',
+  mediaChanged: 'media:changed',
+  mediaCloud: 'media:cloud',
   reviews: 'reviews:list',
   reviewFile: 'reviews:file',
   reviewKeep: 'reviews:keep',
   reviewUndo: 'reviews:undo',
   reviewDismiss: 'reviews:dismiss',
-  tasks: 'tasks:list',
-  createTask: 'tasks:create',
-  planTask: 'tasks:plan',
-  editTask: 'tasks:edit',
-  startTask: 'tasks:start',
-  stopTask: 'tasks:stop',
-  taskDiff: 'tasks:diff',
-  mergeTask: 'tasks:merge',
-  discardTask: 'tasks:discard',
-  removeTask: 'tasks:remove',
-  taskChanged: 'tasks:changed',
   listDir: 'fs:list',
   readFile: 'fs:read',
   writeFile: 'fs:write',
@@ -1448,6 +1503,7 @@ export const Channels = {
   seedOrgGroups: 'bots:seedOrgGroups',
   ensureOrg: 'bots:ensureOrg',
   renewStaff: 'bots:renewStaff',
+  setOrgEngine: 'bots:setOrgEngine',
   botTeams: 'bots:teams',
   startTeam: 'bots:startTeam',
   startAgentTask: 'bots:startAgentTask',

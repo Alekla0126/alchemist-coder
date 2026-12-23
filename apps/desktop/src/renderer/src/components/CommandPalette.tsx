@@ -18,7 +18,7 @@ interface Command {
 
 const MODES: Array<[Mode, string]> = [
   ['agents', '⌘1'],
-  ['arena', '⌘2'],
+  ['research', '⌘2'],
   ['code', '⌘3'],
   ['split', '⌘4'],
   ['terminal', '⌘5'],
@@ -26,6 +26,7 @@ const MODES: Array<[Mode, string]> = [
   ['bots', '⌘7'],
   ['marketing', '⌘8'],
   ['board', '⌘9'],
+  ['media', ''],
 ];
 
 /** Accent-insensitive "every word appears" match. */
@@ -48,7 +49,7 @@ export function CommandPalette() {
     const list: Command[] = [
       ...(projectId != null ? [{ id: 'new', label: t('palette.newConversation'), hint: '⌘N', run: () => (s.settings.mode !== 'split' && s.setMode('agents'), s.newConversation(projectId)) }] : []),
       ...(projectId != null ? [{ id: 'terminal', label: t('palette.newTerminal'), hint: '⌘T', run: () => void s.openTerminalWith(projectId, '') }] : []),
-      ...MODES.map(([m, key]) => ({ id: `mode:${m}`, label: t('palette.goTo', { where: t(`mode.${m}`) }), hint: key, run: () => s.setMode(m) })),
+      ...MODES.map(([m, key]) => ({ id: `mode:${m}`, label: t('palette.goTo', { where: t(`mode.${m}`) }), hint: key || undefined, run: () => s.setMode(m) })),
       { id: 'settings', label: t('settings.title'), hint: '⌘,', run: () => useStore.setState({ settingsOpen: true }) },
       { id: 'usage', label: t('usage.title'), run: () => useStore.setState({ settingsOpen: true, settingsSection: 'usage' }) },
       { id: 'sidebar', label: t('shortcut.sidebar'), hint: '⌘B', run: () => toggleSidebar(s.settings.mode === 'bots') },

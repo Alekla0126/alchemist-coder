@@ -28,7 +28,7 @@ function onPath(bin: string): string | null {
   return null;
 }
 
-const BINARY: Record<string, string> = { 'claude-code': 'claude', codex: 'codex' };
+const BINARY: Record<string, string> = { 'claude-code': 'claude', codex: 'codex', kimi: 'kimi' };
 
 /**
  * Whether each agent CLI is signed in, from what it keeps on disk. Only presence is checked:
@@ -51,6 +51,11 @@ export async function cliStatus(harnessId: string): Promise<CliStatus> {
   if (harnessId === 'codex') {
     const auth = join(process.env.CODEX_HOME ?? join(home, '.codex'), 'auth.json');
     return { cliVersion: version, signedIn: existsSync(auth), account: null, cliPath };
+  }
+  if (harnessId === 'kimi') {
+    const root = process.env.KIMI_CODE_HOME ?? join(home, '.kimi-code');
+    const signedIn = [join(root, 'credentials', 'kimi-code.json'), join(home, '.kimi', 'credentials', 'kimi-code.json')].some(existsSync);
+    return { cliVersion: version, signedIn, account: null, cliPath };
   }
   return { cliVersion: version, signedIn: null, account: null, cliPath };
 }

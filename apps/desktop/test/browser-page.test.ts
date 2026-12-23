@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { clickScript, focusScript, formatSnapshot, keyScript, locateScript, normalizeUrl, SNAPSHOT_SCRIPT } from '../src/main/browser-page';
+import { EXTERNAL_BROWSERS, isExternalBrowser } from '../src/shared/external-browsers';
+import { clickScript, externalBrowserUrl, focusScript, formatSnapshot, keyScript, locateScript, normalizeUrl, SNAPSHOT_SCRIPT } from '../src/main/browser-page';
 
 describe('the address bar', () => {
   it('takes web addresses, bare domains and local servers', () => {
@@ -21,6 +22,35 @@ describe('the address bar', () => {
       expect(normalizeUrl(bad)).toBeNull();
     }
     expect(normalizeUrl('   ')).toBeNull();
+  });
+});
+
+describe('opening a page in the default browser', () => {
+  it('keeps web addresses, including local previews and deep links', () => {
+    expect(externalBrowserUrl('http://localhost:5173/')).toBe('http://localhost:5173/');
+    expect(externalBrowserUrl('https://chatgpt.com/c/demo?view=full#last')).toBe('https://chatgpt.com/c/demo?view=full#last');
+  });
+
+  it.each([
+    '',
+    'about:blank',
+    'file:///tmp/demo',
+    'javascript:alert(1)',
+    'chatgpt://login',
+    'https://',
+    'https://name@example.test/',
+    'https://:secret@example.test/',
+  ])('refuses a blank, unsafe or credential-bearing address (%s)', (url) => {
+    expect(externalBrowserUrl(url)).toBeNull();
+  });
+
+  it('allows only the supported browser choices, never arbitrary apps or paths', () => {
+    expect(Object.keys(EXTERNAL_BROWSERS).every(isExternalBrowser)).toBe(true);
+    expect(EXTERNAL_BROWSERS.safari.bundleId).toBe('com.apple.Safari');
+    expect(EXTERNAL_BROWSERS.default).toBeNull();
+    for (const choice of ['Terminal', 'com.apple.Terminal', '/Applications/Safari.app', '-a', '__proto__', 'constructor', null]) {
+      expect(isExternalBrowser(choice)).toBe(false);
+    }
   });
 });
 

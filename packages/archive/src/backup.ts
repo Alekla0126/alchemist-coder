@@ -13,6 +13,10 @@ export interface BackupSources {
   geminiRoot?: string;
   /** ~/.grok/sessions (each session's updates.jsonl and summary.json) */
   grokRoot?: string;
+  /** ~/.kimi-code/sessions (state.json and the main agent's wire.jsonl) */
+  kimiRoot?: string;
+  /** ~/.kimi/sessions (legacy wire.jsonl and context.jsonl) */
+  kimiLegacyRoot?: string;
 }
 
 export interface MirrorResult {
@@ -22,7 +26,7 @@ export interface MirrorResult {
 }
 
 /** Where a live history file lives inside the backup. */
-export const BACKUP_LAYOUT = { claude: 'claude', codex: 'codex', gemini: 'gemini', grok: 'grok' } as const;
+export const BACKUP_LAYOUT = { claude: 'claude', codex: 'codex', gemini: 'gemini', grok: 'grok', kimi: 'kimi', kimiLegacy: 'kimi-legacy' } as const;
 const TOP_LEVEL = Object.values(BACKUP_LAYOUT);
 
 /** Marks a folder as an Alchemist backup: the app only ever runs git in folders that have it. */
@@ -108,6 +112,25 @@ export function historyFiles(src: BackupSources): Array<{ from: string; rel: str
       }
     }
   }
+  const kimi = src.kimiRoot;
+  for (const workspace of kimi ? subdirs(kimi) : []) {
+    for (const id of subdirs(join(kimi!, workspace))) {
+      // Logs, tool inventories and notify/state.json are not conversation history.
+      for (const rel of ['state.json', join('agents', 'main', 'wire.jsonl')]) {
+        const from = join(kimi!, workspace, id, rel);
+        if (isFile(from)) files.push({ from, rel: join(BACKUP_LAYOUT.kimi, workspace, id, rel) });
+      }
+    }
+  }
+  const legacy = src.kimiLegacyRoot;
+  for (const workspace of legacy ? subdirs(legacy) : []) {
+    for (const id of subdirs(join(legacy!, workspace))) {
+      for (const name of ['wire.jsonl', 'context.jsonl']) {
+        const from = join(legacy!, workspace, id, name);
+        if (isFile(from)) files.push({ from, rel: join(BACKUP_LAYOUT.kimiLegacy, workspace, id, name) });
+      }
+    }
+  }
   return files;
 }
 
@@ -164,9 +187,10 @@ function git(cwd: string, args: string[]): Promise<string> {
 
 const README = `${README_TITLE}
 
-Copies of your Claude Code (\`claude/\`), Codex (\`codex/\`), Gemini CLI (\`gemini/\`) and Grok
-Build (\`grok/\`) conversations, kept by Alchemist Coder. Files are only added or updated, never deleted, so conversations stay here after
-the CLIs clean them up. Every backup run is a git commit: \`git log\` shows the history.
+Copies of your Claude Code (\`claude/\`), Codex (\`codex/\`), Gemini CLI (\`gemini/\`), Grok Build
+(\`grok/\`) and Kimi Code (\`kimi/\`, \`kimi-legacy/\`) conversations, kept by Alchemist Coder.
+Files are only added or updated, never deleted, so conversations stay here after the CLIs clean them
+up. Every backup run is a git commit: \`git log\` shows the history.
 
 These files can contain code, secrets and anything else you pasted into a conversation. Keep this
 folder private.
@@ -195,7 +219,7 @@ export async function commitBackup(dest: string, message: string): Promise<strin
   return (await git(dest, ['rev-parse', 'HEAD'])).trim();
 }
 
-/** Files and bytes under the backup's history folders (claude/, codex/, gemini/, grok/). */
+/** Files and bytes under the backup's own history folders. */
 export function backupSize(dest: string): { files: number; bytes: number } {
   let files = 0;
   let bytes = 0;

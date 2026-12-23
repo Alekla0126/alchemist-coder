@@ -8,7 +8,7 @@ const fx = buildFixtures();
 afterAll(() => rmSync(fx.root, { recursive: true, force: true }));
 
 it('re-indexes a conversation when its transcript grows', async () => {
-  const indexer = new Indexer({ dbPath: fx.dbPath, claudeRoot: fx.claudeRoot, codexRoot: fx.codexRoot, geminiRoot: fx.geminiRoot, grokRoot: fx.grokRoot });
+  const indexer = new Indexer({ dbPath: fx.dbPath, claudeRoot: fx.claudeRoot, codexRoot: fx.codexRoot, geminiRoot: fx.geminiRoot, grokRoot: fx.grokRoot, kimiRoot: fx.kimiRoot, kimiLegacyRoot: fx.kimiLegacyRoot });
   indexer.indexAll();
   const changed = new Promise<string[]>((resolve) => indexer.watch(resolve, 50));
   const record = { type: 'user', uuid: 'u9', sessionId: SESSION, cwd: '/tmp/demo-proj', timestamp: '2026-09-01T11:00:00.000Z', message: { role: 'user', content: 'Now add watermark support' } };
@@ -23,7 +23,7 @@ it('re-indexes a conversation when its transcript grows', async () => {
 
 it('detects a streaming ChatGPT/Codex session before its writes stop and marks completion', async () => {
   const fixture = buildFixtures();
-  const options = { dbPath: fixture.dbPath, claudeRoot: fixture.claudeRoot, codexRoot: fixture.codexRoot, geminiRoot: fixture.geminiRoot, grokRoot: fixture.grokRoot };
+  const options = { dbPath: fixture.dbPath, claudeRoot: fixture.claudeRoot, codexRoot: fixture.codexRoot, geminiRoot: fixture.geminiRoot, grokRoot: fixture.grokRoot, kimiRoot: fixture.kimiRoot, kimiLegacyRoot: fixture.kimiLegacyRoot };
   const indexer = new Indexer(options);
   const reader = new IndexReader(fixture.dbPath);
   const path = join(fixture.codexRoot, 'sessions/2026/09/02', `rollout-2026-09-02T10-00-00-${CODEX_ID}.jsonl`);
