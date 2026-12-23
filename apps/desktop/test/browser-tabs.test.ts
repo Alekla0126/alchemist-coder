@@ -52,11 +52,13 @@ describe('tabs', () => {
 });
 
 describe('signing in with Google', () => {
-  it('sends Chrome’s user agent without the tokens Google reads as an embedded browser', () => {
+  it('says it is Electron, which Google lets sign in (posing as plain Chrome is what it turns away), without the app’s name', () => {
     const electron =
       'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) AlchemistCoder/1.3.0 Chrome/152.0.7977.130 Electron/44.4.5 Safari/537.36';
-    expect(browserUserAgent(electron)).toBe('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.7977.130 Safari/537.36');
-    expect(browserUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Alchemist Coder/1.3.1 Chrome/152.0.0.0 Electron/44.4.5 Safari/537.36')).not.toMatch(/Electron|Alchemist/);
+    expect(browserUserAgent(electron)).toBe('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.7977.130 Electron/44.4.5 Safari/537.36');
+    expect(browserUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Alchemist Coder Personal/1.4.0 Chrome/152.0.0.0 Electron/44.4.5 Safari/537.36')).toBe(
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Electron/44.4.5 Safari/537.36',
+    );
   });
 
   it('keeps a page’s own Chrome user agent as it is', () => {

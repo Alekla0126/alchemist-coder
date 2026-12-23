@@ -53,7 +53,7 @@ const TOOLS = [
   {
     name: 'browser_open',
     description:
-      "Opens a web address (or searches for words) in your tab of Alchemist Coder's built-in browser for this project (its sign-ins are the project's; other agents have tabs of their own), which the user can watch next to the conversation. With new_tab, in another tab of yours, leaving this one as it is. Then read the page with browser_read, ideally with find. For Google sites that need the user's Google account (Play Console, AdMob, Search Console, Google Ads, Gmail), use chrome_open instead: Google refuses to sign in here.",
+      "Opens a web address (or searches for words) in your tab of Alchemist Coder's built-in browser for this project (its sign-ins are the project's; other agents have tabs of their own), which the user can watch next to the conversation. With new_tab, in another tab of yours, leaving this one as it is. Then read the page with browser_read, ideally with find. Google sites (Play Console, AdMob, Search Console, Google Ads, Gmail) work here once the user has signed in to Google in this browser, by hand.",
     inputSchema: {
       type: 'object',
       properties: { url: { type: 'string', description: 'A web address, a domain, or words to search for' }, new_tab: { type: 'boolean', description: 'Open it in a new tab' }, find: { type: 'string', description: 'Only what mentions these words, alternatives separated by | (e.g. "Publish|Send for review"): a few lines instead of the whole page. Numbers stay the same.' } },

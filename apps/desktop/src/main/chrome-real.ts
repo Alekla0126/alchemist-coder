@@ -19,7 +19,7 @@ export const CHROME_TOOLS = [
   {
     name: 'chrome_open',
     description:
-      'Opens a web address in your tab of the real Google Chrome that Alchemist Coder starts for Google sites (Play Console, AdMob, Search Console, Google Ads, Gmail): Google refuses to sign in from the built-in browser. The user signs in there once, by hand; every project shares it. Then read the page with chrome_read, ideally with find.',
+      'Opens a web address in your tab of the real Google Chrome that Alchemist Coder starts, with a profile of its own: for Google sites (Play Console, AdMob, Search Console, Google Ads, Gmail) when the user wants the Google account signed in there rather than in the built-in browser. The user signs in there once, by hand; every project shares it. Then read the page with chrome_read, ideally with find.',
     inputSchema: { type: 'object', properties: { url: { type: 'string', description: 'A web address, a domain, or words to search for' }, find: FIND }, required: ['url'] },
   },
   {
@@ -56,7 +56,7 @@ export const SIGN_IN_NOTE =
   'Google is asking to sign in, or to confirm it is the user, in the Chrome window Alchemist Coder opened. Ask the user to do it there by hand: never type an email, password or code for them. Then read the page again with chrome_read.';
 
 export const GOOGLE_HINT =
-  "Google doesn't allow signing in to a Google account from this built-in browser. For Google sites (Play Console, AdMob, Search Console, Google Ads, Gmail) use chrome_open: a real Chrome where the user signs in once.";
+  'Google is asking to sign in, or to confirm it is the user, in this built-in browser. Ask the user to do it by hand in the browser pane: never type an email, password or code for them. Then read the page again.';
 
 /** Google's own sign-in, account chooser and "verify it's you" pages. */
 export function isGoogleAccounts(url: string): boolean {
