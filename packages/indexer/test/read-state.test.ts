@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { appendFileSync, closeSync, mkdirSync, mkdtempSync, openSync, rmSync, statSync, utimesSync, writeFileSync, writeSync } from 'node:fs';
+import { appendFileSync, closeSync, mkdirSync, mkdtempSync, openSync, rmSync, utimesSync, writeFileSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Indexer, IndexReader } from '../src/index.ts';
@@ -70,17 +70,19 @@ describe('a big transcript after a restart', () => {
     mkdirSync(sub, { recursive: true });
     const agent = join(sub, 'agent-x1.jsonl');
     writeFileSync(agent, lines.slice(0, 2).join(''));
+    // Whole seconds: utimes can't put back a time finer than a millisecond exactly.
+    const when = Math.floor(Date.now() / 1000) - 60;
+    utimesSync(agent, when, when);
     writeFileSync(file, lines.slice(0, 4).join(''));
     const first = new Indexer({ ...opts, dbPath });
     first.indexAll();
     first.close();
     const before = view(dbPath);
     // The subagent's bytes change but not its size or time: only a read would notice.
-    const { atime, mtime } = statSync(agent);
     const fd = openSync(agent, 'r+');
     writeSync(fd, Buffer.from('Xndex'), 0, 5, Buffer.from(lines[0]!).indexOf('Index the history'));
     closeSync(fd);
-    utimesSync(agent, atime, mtime);
+    utimesSync(agent, when, when);
     appendFileSync(file, lines.slice(4).join(''));
     const second = new Indexer({ ...opts, dbPath });
     second.indexAll();

@@ -81,12 +81,13 @@ export function MediaView() {
 
   return (
     <section className="media-workspace" aria-label={t('mode.media')}>
-      <header className="research-header">
-        <span className="research-eyebrow">ALCHEMIST LAB · QWEN-IMAGE</span>
-        <h1>{t('mode.media')}</h1>
-        <p>{t('media.intro')}</p>
-        <span className="research-project">{project.name}</span>
-        {status && <span className={`research-project media-memory${status.freePercent < status.minFree ? ' low' : ''}`}>{t('media.memory', { free: status.freePercent, total: status.totalGb })}</span>}
+      <header className="rs-head">
+        <div className="rs-head-text">
+          <h1>{t('mode.media')}</h1>
+          <p>{t('media.intro')}</p>
+        </div>
+        <span className="rs-project" title={project.cwd}><Icon name="folder" size={13} />{project.name}</span>
+        {status && <span className={`rs-project media-memory${status.freePercent < status.minFree ? ' low' : ''}`}>{t('media.memory', { free: status.freePercent, total: status.totalGb })}</span>}
       </header>
 
       {status && !status.engine && status.install && (
@@ -104,14 +105,24 @@ export function MediaView() {
         </div>
       )}
 
-      <div className="media-form">
-        <div className="lv-view" role="group" aria-label={t('mode.media')}>
-          {(['image', 'edit'] as const).map((k) => (
-            <button key={k} aria-pressed={kind === k} className={kind === k ? 'on' : ''} disabled={k === 'edit' && status?.engine != null && !status.engine.edit} onClick={() => setKind(k)}>
-              {kind === k && <span aria-hidden>✓ </span>}
-              {t(k === 'image' ? 'media.new' : 'media.edit')}
-            </button>
-          ))}
+      <section className="rs-card media-form" aria-labelledby="media-prompt-label">
+        <div className="rs-card-head">
+          <div className="lv-view" role="group" aria-label={t('mode.media')}>
+            {(['image', 'edit'] as const).map((k) => (
+              <button key={k} aria-pressed={kind === k} className={kind === k ? 'on' : ''} disabled={k === 'edit' && status?.engine != null && !status.engine.edit} onClick={() => setKind(k)}>
+                {kind === k && <span aria-hidden>✓ </span>}
+                {t(k === 'image' ? 'media.new' : 'media.edit')}
+              </button>
+            ))}
+          </div>
+          <div className="lv-view" role="group" aria-label={t('media.size')}>
+            {(Object.keys(MEDIA_SIZES) as MediaSize[]).map((s) => (
+              <button key={s} aria-pressed={size === s} className={size === s ? 'on' : ''} onClick={() => setSize(s)}>
+                {size === s && <span aria-hidden>✓ </span>}
+                {t(`media.size.${s}`)}
+              </button>
+            ))}
+          </div>
         </div>
         {kind === 'edit' && (
           <div className="media-source">
@@ -122,26 +133,17 @@ export function MediaView() {
             </button>
           </div>
         )}
-        <label className="research-field">
-          <b>{t(kind === 'edit' ? 'media.editPrompt' : 'media.prompt')}</b>
-          <textarea id="media-prompt" value={prompt} maxLength={4000} rows={3} placeholder={t(kind === 'edit' ? 'media.editHint' : 'media.promptHint')} onChange={(e) => setPrompt(e.target.value)} />
-        </label>
-        <div className="lv-view" role="group" aria-label={t('media.size')}>
-          {(Object.keys(MEDIA_SIZES) as MediaSize[]).map((s) => (
-            <button key={s} aria-pressed={size === s} className={size === s ? 'on' : ''} onClick={() => setSize(s)}>
-              {size === s && <span aria-hidden>✓ </span>}
-              {t(`media.size.${s}`)}
-            </button>
-          ))}
-        </div>
-        <div className="research-actions">
+        <h2 id="media-prompt-label">{t(kind === 'edit' ? 'media.editPrompt' : 'media.prompt')}</h2>
+        <textarea id="media-prompt" className="rs-input rs-input-lg" value={prompt} maxLength={4000} rows={3} placeholder={t(kind === 'edit' ? 'media.editHint' : 'media.promptHint')} aria-labelledby="media-prompt-label" onChange={(e) => setPrompt(e.target.value)} />
+        <div className="rs-row">
           {working ? (
             <button className="btn-ghost" onClick={() => void api.mediaStop().then(setJob)}>
               {t('run.stop')}
             </button>
           ) : (
-            <button className="btn-send" disabled={!status?.engine || !prompt.trim() || busyElsewhere || (kind === 'edit' && !source)} onClick={() => void generate()}>
-              <Icon name="media" size={14} /> {t('media.generate')}
+            <button className="btn-send rs-btn" disabled={!status?.engine || !prompt.trim() || busyElsewhere || (kind === 'edit' && !source)} onClick={() => void generate()}>
+              <Icon name="media" size={14} />
+              {t('media.generate')}
             </button>
           )}
           {job && job.cwd === cwd && (
@@ -151,11 +153,15 @@ export function MediaView() {
           )}
         </div>
         {working && job?.step != null && job.steps ? <progress className="media-progress" max={job.steps} value={job.step} /> : null}
-        {status && status.totalGb <= 16 && <p className="composer-note">{t('media.slow')}</p>}
-        {status && !status.video && <p className="composer-note">{t('media.video', { total: status.totalGb })}</p>}
-      </div>
+        {status && (status.totalGb <= 16 || !status.video) && (
+          <div className="media-notes">
+            {status.totalGb <= 16 && <p className="rs-note"><Icon name="gauge" size={14} />{t('media.slow')}</p>}
+            {!status.video && <p className="rs-note"><Icon name="play" size={14} />{t('media.video', { total: status.totalGb })}</p>}
+          </div>
+        )}
+      </section>
 
-      <section className="media-gallery" aria-label={t('media.gallery', { n: items.length })}>
+      <section className="rs-card media-gallery" aria-label={t('media.gallery', { n: items.length })}>
         <h2>{t('media.gallery', { n: items.length })}</h2>
         {items.length ? (
           <ul>
@@ -182,7 +188,7 @@ export function MediaView() {
             ))}
           </ul>
         ) : (
-          <p className="composer-note">{t('media.empty')}</p>
+          <p className="rs-empty"><Icon name="media" size={16} />{t('media.empty')}</p>
         )}
       </section>
     </section>
