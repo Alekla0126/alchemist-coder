@@ -9,6 +9,33 @@ describe('pricing', () => {
     expect(priceFor('gpt-5.6-sol')).toBeNull();
   });
 
+  it('knows the December 2026 lineup of every provider', () => {
+    expect(priceFor('claude-fable-5-2')).toEqual({ input: 8, output: 40 });
+    expect(priceFor('claude-fable-5-1')).toEqual({ input: 10, output: 50 });
+    expect(priceFor('claude-opus-5-6[1m]')).toEqual({ input: 4, output: 20 });
+    expect(priceFor('claude-sonnet-5-6')).toEqual({ input: 2, output: 10 });
+    expect(priceFor('claude-haiku-4-5-20251001')).toEqual({ input: 1, output: 5 });
+    expect(priceFor('gpt-6.3-astra')).toEqual({ input: 8, output: 40 });
+    expect(priceFor('gpt-6-astra')).toEqual({ input: 10, output: 50 });
+    expect(priceFor('gpt-6-luna')).toEqual({ input: 0.1, output: 0.5 });
+    expect(priceFor('gemini-3.1-pro-preview')).toEqual({ input: 2, output: 12 });
+    expect(priceFor('gemini-3.5-flash-lite')).toEqual({ input: 0.3, output: 2.5 });
+    expect(priceFor('grok-4.7-latest')).toEqual({ input: 2, output: 6 });
+    expect(priceFor('kimi-k3.1-pro-highspeed')).toEqual({ input: 4, output: 20 });
+    expect(priceFor('kimi-k3.1-pro')).toEqual({ input: 2, output: 10 });
+    expect(priceFor('kimi-k3')).toEqual({ input: 3, output: 15 });
+  });
+
+  it('bills long prompts at the long-context price where a model has one', () => {
+    expect(priceFor('claude-haiku-5-5', 100_000)).toEqual({ input: 0.1, output: 0.5 });
+    expect(priceFor('claude-haiku-5-5', 100_001)).toEqual({ input: 0.5, output: 2.5 });
+    expect(priceFor('grok-4.7', 250_000)).toEqual({ input: 4, output: 12 });
+    expect(priceFor('claude-opus-5-6', 900_000)).toEqual({ input: 4, output: 20 });
+    // 150K prompt tokens, half of them cache reads: past Haiku 5.5's 100K line.
+    const cost = estimateCost('claude-haiku-5-5', { input: 75_000, output: 1_000_000, cacheRead: 75_000, cacheWrite5m: 0, cacheWrite1h: 0 });
+    expect(cost).toBeCloseTo((75_000 + 7_500) * 0.5 / 1_000_000 + 2.5);
+  });
+
   it('bills cache reads at 0.1x and 1h writes at 2x', () => {
     const cost = estimateCost('claude-opus-5', { input: 1_000_000, output: 0, cacheRead: 1_000_000, cacheWrite5m: 0, cacheWrite1h: 1_000_000 });
     expect(cost).toBeCloseTo(5 + 0.5 + 10);
